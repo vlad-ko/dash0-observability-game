@@ -68,7 +68,7 @@ export default {
     "upstream": "Dash0 did not answer just now.",
     "not-sent": "Your task data has not been sent to Dash0 yet.",
     "ingest": "The game could not send your task data to Dash0.",
-    "answer": "That answer does not match.",
+    "answer": "The game could not read that answer, so it did not count. Check the form the question asks for and try again.",
     "network": "The game could not reach Dash0.",
     "rate-limited": "That was too many tries in a short time.",
     "expired": "This task ran out of time. Start it again.",

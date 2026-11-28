@@ -11,7 +11,9 @@
 // game's own Dash0 organisation, in which the fetch to the inventory service shows twice as a CLIENT span named GET, as step 2 teaches:
 // ONE instrumentation (undici) registered twice, so both spans carry the same scope name, start and end together as siblings under the
 // SERVER span (undici starts its span from the active context and does not make it active), and differ in the scope version. The player
-// gives the two versions, in either order. Spec: https://opentelemetry.io/docs/concepts/instrumentation-scope/ ,
+// gives the two versions, in either order. The siblings follow the source of instrumentation-undici (not documentation:
+// packages/instrumentation-undici/src/undici.ts in opentelemetry-js-contrib): it starts its span from the active context and never makes it
+// active, so two registrations give two spans with the same parent. Spec: https://opentelemetry.io/docs/concepts/instrumentation-scope/ ,
 // https://opentelemetry.io/docs/specs/semconv/http/http-spans/ (an HTTP client span is kind CLIENT, named by the method, such as GET).
 // Documented, Dash0 docs: https://www.dash0.com/docs/dash0/opentelemetry/semconvs/attributes/span (the scope is the span attributes
 // otel.scope.name and otel.scope.version); https://www.dash0.com/docs/dash0/telemetry/tracing/span-sidebar (the Span Sidebar opens when a

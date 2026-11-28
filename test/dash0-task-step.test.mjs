@@ -789,6 +789,18 @@ test(`${DOWN_AFTER} refused answers (the server's 400 or 413) are the player's i
   assert.doesNotMatch(q('#d1-feedback').textContent, /seconds/, 'no wait is named');
 });
 
+test('an answer the server could not read (inconclusive, reason answer) is said to be unread and uncounted, never "does not match", with no charge and no skip offer', async () => {
+  const api = fakeApi({ checks: [{ outcome: 'inconclusive', charge: false, reason: 'answer' }] });
+  const run = open(FULL(), { api });
+  toTask();
+  await start();
+  await check();
+  assert.equal(q('#d1-feedback').textContent, COPY.reasons.answer);
+  assert.match(q('#d1-feedback').textContent, /could not read that answer, so it did not count/);
+  assert.doesNotMatch(q('#d1-feedback').textContent, /does not match|not quite|wrong/i);
+  assert.equal(run.mistakes(), 0);
+});
+
 test('an answer over 200 characters is refused here: a message, no request, no charge', async () => {
   const api = fakeApi();
   const run = open(FULL(), { api });

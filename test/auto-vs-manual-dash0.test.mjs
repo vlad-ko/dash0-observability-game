@@ -65,6 +65,7 @@ test('the step is the seeded task avm-scope with the one question versions, a la
   assert.deepEqual(spec.answers, [...TASKS['avm-scope'].answers], 'the questions are the task registry\'s');
   assert.deepEqual(spec.fields.map((f) => f.key), spec.answers);
   assert.match(spec.fields[0].label, /scope versions of the two GET spans for that fetch/);
+  assert.match(spec.fields[0].hint, /two versions, separated by a comma/);
   assert.match(spec.fields[0].hint, /order does not matter/);
   for (const word of [/Open in Dash0/, /fetch to the inventory service/, /two CLIENT spans named GET/, /<code>otel\.scope\.name<\/code>/, /<code>otel\.scope\.version<\/code>/, /Span Sidebar/, /Source tab/, /time range/, /library or module/, /same library, so compare their scope versions/, /one more CLIENT span/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
   assert.doesNotMatch(dash0Step.intro, /\b(Scope|Resource|Overview|Attributes) tab\b/, 'no other sidebar tab is named for the scope');
@@ -180,10 +181,10 @@ test('the trace is one back-end service with a manual scope, an automatic SERVER
   assert.deepEqual(a.probeSignals, ['traces']);
 });
 
-test('grading: the two versions in either order pass, in any case, padded, with a leading v, split by comma, space or and', () => {
+test('grading: the two versions in either order pass, in any case, padded, with a leading v, and however they are separated or wrapped (a word besides the two versions does not matter)', () => {
   const a = buildScenario('avm-scope', S);
   const [x, y] = a.answers.versions.split(',');
-  for (const v of [`${x},${y}`, `${y},${x}`, `${y} ${x}`, ` V${x} and v${y} `, `${x.toUpperCase()}, ${y}`, `${x}\n${y}`]) assert.equal(a.grade('versions', v), 'pass', v);
+  for (const v of [`${x},${y}`, `${y},${x}`, `${y} ${x}`, ` V${x} and v${y} `, `${x.toUpperCase()}, ${y}`, `${x}\n${y}`, `${x}, ${y}.`, `(${x}, ${y})`, `${x}; ${y}`, `${x} & ${y}`, `${x}/${y}`, `${x} or ${y}`, `undici ${x} ${y}`]) assert.equal(a.grade('versions', v), 'pass', v);
 });
 
 test('grading: a swapped-in decoy, the other scopes\' versions and another seed\'s pair fail', () => {
@@ -204,7 +205,7 @@ test('grading: a swapped-in decoy, the other scopes\' versions and another seed\
 test('grading: empty, one version, three versions, a repeat or an unreadable value is inconclusive, never a fail', () => {
   const a = buildScenario('avm-scope', S);
   const [x, y] = a.answers.versions.split(',');
-  for (const v of ['', '   ', x, `${x},${x}`, `${x},${y},0.12.0`, `${x},${x},${y}`, `${x} and`, 'none', 7, null, undefined]) assert.equal(a.grade('versions', v), 'inconclusive', String(v));
+  for (const v of ['', '   ', x, `${x},${x}`, `${x},${y},0.12.0`, `${x},${x},${y}`, `${x} and`, 'none', 'not sure', `undici ${x}`, `${x} foo`, `file.${x} ${y}`, 7, null, undefined]) assert.equal(a.grade('versions', v), 'inconclusive', String(v));
   assert.equal(a.grade('scope', `${x},${y}`), 'inconclusive', 'an unknown question');
 });
 

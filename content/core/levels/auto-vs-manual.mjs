@@ -410,7 +410,7 @@ export default {
         "dash0": {
           "id": "avm-find",
           "fields": [
-            { "key": "versions", "label": "What are the scope versions of the two GET spans for that fetch?", "hint": "Give both versions as Dash0 shows them. The order does not matter." }
+            { "key": "versions", "label": "What are the scope versions of the two GET spans for that fetch?", "hint": "Give two versions, separated by a comma, as Dash0 shows them. The order does not matter." }
           ]
         }
       }
