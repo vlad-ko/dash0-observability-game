@@ -8,16 +8,21 @@
 // Docs (GitHub READMEs, not an allowed Spec host; each is the one statement of what that instrumentation emits, and the pool says no more than it does): opentelemetry-js-contrib packages/auto-instrumentations-node (the supported list, and OTEL_NODE_DISABLED_INSTRUMENTATIONS, OTEL_EXPORTER_OTLP_PROTOCOL and OTEL_NODE_RESOURCE_DETECTORS), instrumentation-pg (a pg.query span when client.query() is called), instrumentation-kafkajs (a PRODUCER span named send plus the topic), instrumentation-pino (trace context injected into pino log records), instrumentation-runtime-node (event loop delay and heap metrics), instrumentation-mongodb (spans with db.collection.name), instrumentation-aws-sdk (rpc.service and rpc.method), instrumentation-graphql (a span for each resolver invocation by default), instrumentation-express (routers, middleware and request handlers), instrumentation-undici (undici and the global fetch, a diagnostics channel, requireParentforSpans), opentelemetry-js instrumentation-http (the http and https modules); opentelemetry-collector processor/filterprocessor (can drop spans).
 //
 // The last step is an In Dash0 step (task 'avm-scope', seeded, #509 P9.2): the task server sends one small trace of one service to the
-// game's own Dash0 organisation, in which one outgoing call shows twice as a CLIENT span, once from each of two instrumentations, one
-// nested inside the other; the player reads the instrumentation scope name of the inner one. Documented: Dash0's span attribute
-// reference lists the scope as the attributes otel.scope.name and otel.scope.version; the Span Sidebar opens when a span is selected;
-// a deep link carries an attribute filter, a time range and the dataset. Spec: https://opentelemetry.io/docs/concepts/instrumentation-scope/
-// VERIFY (#195, P8): where the Span Sidebar shows otel.scope.name (no Dash0 page says; the step's words name the attribute and no tab,
-// and a search of the span's attributes is the guess); that the Waterfall of the Trace View shows the nested CLIENT span as a child of the
-// other, which is how the player tells the inner one; that Dash0 shows otel.scope.name for each span from its own batch, not one scope for
-// the whole trace; that Dash0 adds no scope or instrumentation attribute of its own that would put a second name in view; and that a
-// batch of the game's own default scope (oncall-game) is not what Dash0 shows for these spans. Invented: the service, the span names,
-// the scope versions and the package names the task draws (lib/dash0-task/scenarios/avm-scope.mjs), none of which this level's text names.
+// game's own Dash0 organisation, in which a fetch call shows twice as a CLIENT span, the second nested inside the first, as step 2 teaches:
+// ONE instrumentation (undici) registered twice, so both spans carry the same scope name and differ in the scope version. The player reads
+// the version of the outer and of the inner span. Spec: https://opentelemetry.io/docs/concepts/instrumentation-scope/ ,
+// https://opentelemetry.io/docs/specs/semconv/http/http-spans/ (an HTTP client span is kind CLIENT, named by the method, such as GET).
+// Documented, Dash0 docs: https://www.dash0.com/docs/dash0/opentelemetry/semconvs/attributes/span (the scope is the span attributes
+// otel.scope.name and otel.scope.version); https://www.dash0.com/docs/dash0/telemetry/tracing/span-sidebar (the Span Sidebar opens when a
+// span is selected, and its Source tab shows the full resourceSpans structure, including all scope spans); a deep link carries an
+// attribute filter, a time range and the dataset.
+// VERIFY (#195, P8): that the Source tab shows the scope of each span of the task as sent (documented); whether the attribute view of the
+// Span Sidebar lists otel.scope.name and otel.scope.version (not confirmed, so the step's words name the attributes and no tab); that the
+// Waterfall of the Trace View shows the nested CLIENT span as a child of the other, which is how the player tells outer from inner; that
+// Dash0 shows each span's own scope version, not one scope for the whole trace; that Dash0 adds no scope or instrumentation attribute of its
+// own that would put a second version in view; and that the game's default scope (oncall-game) is not what Dash0 shows for these spans.
+// Invented: the service, the span names of the manual and database spans, and every scope version the task draws
+// (lib/dash0-task/scenarios/avm-scope.mjs).
 //
 // The words are in content/core/levels/auto-vs-manual.mjs (docs/CONTENT.md); this file keeps the answers and the wiring.
 import CORE from '../content/core/levels/auto-vs-manual.mjs';
@@ -81,7 +86,7 @@ const DASH0 = {
   id: 'avm-find',
   task: 'avm-scope',
   grader: 'seeded',
-  answers: ['scope'],
+  answers: ['outerVersion', 'innerVersion'],
 };
 const SKELETON = {
   id: 'auto-vs-manual',

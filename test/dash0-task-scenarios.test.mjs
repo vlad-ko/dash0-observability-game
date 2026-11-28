@@ -194,7 +194,7 @@ test('a batch may carry its own scope: it is encoded as given, a batch without o
 
 test('a batch scope that is not a name and a version is refused, never sent', () => {
   for (const bad of [{ name: '' }, { name: 3 }, {}, { version: '1' }, { name: 'x', version: 1 }, { name: 'x', extra: 1 }, { name: 'x', attributes: {} }, [], null, 'text']) {
-    assert.throws(() => scopeOf(withScope(bad)), TypeError, JSON.stringify(bad));
+    assert.throws(() => scopeOf(withScope(bad)), { name: 'TypeError', message: /^a batch scope / }, JSON.stringify(bad));
   }
   assert.deepEqual(batchScopeProblems(undefined), []);
   assert.deepEqual(batchScopeProblems({ name: 'x' }), []);

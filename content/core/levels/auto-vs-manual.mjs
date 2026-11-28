@@ -406,11 +406,12 @@ export default {
         }
       },
       {
-        "intro": "Now look for a duplicate on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, from one service. Some of its spans come from the service's own code and some from instrumentation. One outgoing call shows up as two CLIENT spans with the same name, one nested inside the other, because two instrumentations both traced it. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Find the two CLIENT spans with the same name and select the inner one, the child of the other. The [[Span Sidebar]] opens.</li><li>Find the <code>otel.scope.name</code> attribute of that span. It names the instrumentation scope, the library that made the span.</li></ol>The trace has other CLIENT spans and other scopes, so make sure you read the inner span.",
+        "intro": "Now look for a duplicate on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, from one service. One outgoing call shows up as two CLIENT spans, one nested inside the other. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select a span. The [[Span Sidebar]] opens.</li><li>A span's instrumentation scope, the library or module that made it, shows as the attributes <code>otel.scope.name</code> and <code>otel.scope.version</code>.</li></ol>The trace has other CLIENT spans too, so read the right ones.",
         "dash0": {
           "id": "avm-find",
           "fields": [
-            { "key": "scope", "label": "What is the scope name of the inner CLIENT span?", "hint": "Give the scope name. Case does not matter." }
+            { "key": "outerVersion", "label": "What is the scope version of the outer (parent) CLIENT span of that call?", "hint": "Give each version as Dash0 shows it." },
+            { "key": "innerVersion", "label": "What is the scope version of the inner (child) CLIENT span of that call?", "hint": "Give each version as Dash0 shows it." }
           ]
         }
       }
