@@ -198,3 +198,18 @@ test('grading: a pod name or the namespace typed instead of the deployment is a 
   }
   assert.equal(buildScenario('who-deployment', S).grade('deployment', 'comms-7q6djz54d-hqmb5'), 'inconclusive', 'a pod of no pool deployment is no name');
 });
+
+test('normalise: a wrong name charges one stable key per kind, whatever pod, text order or spelling; semconv keys are unchanged', () => {
+  const a = buildScenario('who-deployment', S);
+  const [d1, d2] = DEPLOYMENTS.filter((d) => d !== a.answers.deployment);
+  const pod1 = `${d1}-7q6djz54d-hqmb5`;
+  const pod2 = `${d1}-2b4c5d6f7-xzv98`;
+  assert.equal(a.normalise('deployment', pod1), `pod:${d1}`);
+  assert.equal(a.normalise('deployment', pod2), a.normalise('deployment', pod1), 'two pods of one decoy are one charge');
+  assert.equal(a.normalise('deployment', `k8s.pod.name=${pod2}.`), `pod:${d1}`);
+  assert.notEqual(a.normalise('deployment', `${d2}-7q6djz54d-hqmb5`), a.normalise('deployment', pod1), 'another deployment is another charge');
+  assert.equal(a.normalise('deployment', `comms ${pod1}`), a.normalise('deployment', `${pod1} comms`), 'text order does not pick the key');
+  assert.equal(a.normalise('deployment', `${pod1} comms`), 'comms', 'the list order does: the namespace is first');
+  assert.equal(a.normalise('deployment', 'k8s.namespace.name=COMMS'), 'comms');
+  assert.equal(a.normalise('deployment', d1.toUpperCase()), d1, 'a known name keys as itself');
+});
