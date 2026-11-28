@@ -122,11 +122,11 @@ export default {
         }
       },
       {
-        "intro": "Now look for the old names on real data. When you start the task, the game sends spans from five back-end services to its own Dash0 organisation. Each service sends HTTP server spans, and the services do not all send the same attribute names for the request method: the old <code>http.method</code>, the stable <code>http.request.method</code>, or both. Press Open in Dash0 to open the spans of your try in the [[Trace Explorer]].<ol><li>Your spans can take a little while to arrive, so check the time range if the list is empty.</li><li>Filter the spans by the <code>http.method</code> attribute and group them by service.</li><li>Check which services also send <code>http.request.method</code>. Select a span to see its attributes.</li></ol>You want the service that sends the old name and not the stable one.",
+        "intro": "Kettle &amp; Co's dashboards and alerts now filter on <code>http.request.method</code>. The company runs five back-end services, and one of them has vanished from those queries: it never set <code>OTEL_SEMCONV_STABILITY_OPT_IN</code>, so its instrumentation still sends only the old names, <code>http.method</code> among them. When you start the task, the game sends their HTTP spans to its own Dash0 organisation. Press Open in Dash0 to open the spans of your try in the [[Trace Explorer]].<ol><li>Your spans can take a little while to arrive, so check the time range if the list is empty.</li><li>Select a span to see its attributes in the [[Span Sidebar]].</li></ol>",
         "dash0": {
           "id": "scv-find",
           "fields": [
-            { "key": "service", "label": "Which service sends the request method only under the old name?", "hint": "Give the service name. Case does not matter." }
+            { "key": "service", "label": "Which service is missing from a query on <code>http.request.method</code>?", "hint": "Give the service name. Case does not matter." }
           ]
         }
       }

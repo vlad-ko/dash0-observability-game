@@ -11,7 +11,8 @@ import { runPlay, STEP_TYPES, validatePlay } from '../lib/play.mjs';
 import { TASKS } from '../lib/dash0-task/tasks.mjs';
 import { buildScenario } from '../lib/dash0-task/scenario.mjs';
 import { SCENARIOS } from '../lib/dash0-task/scenarios/index.mjs';
-import semconv, { canonical, SERVICES, STYLE } from '../lib/dash0-task/scenarios/semconv-old-name.mjs';
+import { readName } from '../lib/dash0-task/scenarios/answer-text.mjs';
+import semconv, { SERVICES } from '../lib/dash0-task/scenarios/semconv-old-name.mjs';
 import level from '../levels/semantic-convention-versions.mjs';
 
 const steps = level.play.steps;
@@ -66,9 +67,9 @@ test('the step is the seeded task semconv-old-name with the one question service
   assert.deepEqual(spec.answers, ['service']);
   assert.deepEqual(spec.answers, [...TASKS[TASK].answers], 'the questions are the task registry\'s');
   assert.deepEqual(spec.fields.map((f) => f.key), spec.answers);
-  assert.ok(spec.fields[0].label.endsWith('?'));
+  assert.equal(spec.fields[0].label, 'Which service is missing from a query on <code>http.request.method</code>?');
   assert.equal(spec.fields[0].hint, 'Give the service name. Case does not matter.');
-  for (const word of [/Open in Dash0/, /http\.method/, /http\.request\.method/, /Trace Explorer/, /time range/, /group them by service/, /five back-end services/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
+  for (const word of [/^Kettle &amp; Co's/, /Open in Dash0/, /<code>http\.method<\/code>/, /<code>http\.request\.method<\/code>/, /data-gloss="">Trace Explorer</, /data-gloss="">Span Sidebar</, /time range/, /five back-end services/, /never set <code>OTEL_SEMCONV_STABILITY_OPT_IN<\/code>, so its instrumentation still sends only the old names/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
   assert.equal(SCENARIOS[TASK].link.filtered, true);
   assert.equal(SCENARIOS[TASK].link.target, 'traces');
   assert.equal(TASKS[TASK].filterHint, undefined, 'the link filters on the attempt, so the step names no attribute to look for');
@@ -78,7 +79,8 @@ test('the brief names what to compare and never which service, nor a UI operator
   const text = `${dash0Step.intro} ${dash0Step.dash0.fields[0].label} ${dash0Step.dash0.fields[0].hint}`;
   for (const name of SERVICES) assert.ok(!text.includes(name), `${name} is in the step`);
   assert.doesNotMatch(text, /is set|is not set|exists/i, 'no UI operator label is named as fact');
-  assert.doesNotMatch(text, /http\/dup|OTEL_SEMCONV/, 'the opt-in values stay in the earlier steps');
+  assert.doesNotMatch(text, /http\/dup|=http\b/, 'the opt-in values stay in the earlier steps');
+  assert.doesNotMatch(text, /\b(filter|group)\b[^.]*\b(http\.method|by service)/i, 'the procedure is the player\'s');
 });
 
 test('the finish text never names the In Dash0 step or the task', () => {
@@ -184,32 +186,57 @@ test('no pool name appears anywhere under content/, and none hints at being old'
   assert.ok(SERVICES.length >= 10, 'a pool large enough that a guess is not a coin toss');
 });
 
-test('every service is a back end of its own: a service.version, an SDK, never the game\'s browser defaults, and the SDK language varies with the seed', () => {
-  const rs = resources(buildScenario(TASK, S).batches);
-  for (const r of rs) {
-    assert.notEqual(attr(r, 'telemetry.sdk.name'), 'oncall-game-otlp');
-    assert.ok(['nodejs', 'java', 'python', 'go', 'dotnet'].includes(attr(r, 'telemetry.sdk.language')));
-    assert.match(attr(r, 'service.version'), /^\d+\.\d+\.\d+$/);
-    assert.notEqual(attr(r, 'service.version'), '0.1.0');
+test('every service is a back end of its own, and old and dup services are in the languages whose instrumentation had the opt-in', () => {
+  for (const seed of MANY) {
+    const a = buildScenario(TASK, { ...S, seed });
+    a.batches.forEach((b) => {
+      const r = resources([b])[0];
+      assert.notEqual(attr(r, 'telemetry.sdk.name'), 'oncall-game-otlp');
+      assert.notEqual(attr(r, 'telemetry.sdk.version'), '0.1.0', 'not the game\'s own default');
+      assert.match(attr(r, 'service.version'), /^\d+\.\d+\.\d+$/);
+      assert.notEqual(attr(r, 'service.version'), '0.1.0');
+      if (styleOf(b) !== 'stable') assert.ok(['nodejs', 'python', 'go'].includes(attr(r, 'telemetry.sdk.language')), `seed ${seed}: ${styleOf(b)} service in ${attr(r, 'telemetry.sdk.language')}`);
+    });
   }
-  const langs = new Set(SEEDS.flatMap((seed) => resources(buildScenario(TASK, { ...S, seed }).batches).map((r) => attr(r, 'telemetry.sdk.language'))));
-  assert.ok(langs.size >= 3, 'the SDK language varies');
+  const stableLangs = new Set(MANY.flatMap((seed) => { const a = buildScenario(TASK, { ...S, seed }); return a.batches.filter((b) => styleOf(b) === 'stable').map((b) => attr(resources([b])[0], 'telemetry.sdk.language')); }));
+  assert.deepEqual([...stableLangs].sort(), ['dotnet', 'go', 'java', 'nodejs', 'python'], 'a stable service can be in any language');
 });
 
-test('grading: trimmed and case-insensitive passes; a decoy fails; empty and non-names are inconclusive; normalise uses the same reading', () => {
+test('the port pair step 1 teaches: net.host.port on old, server.port on stable, both on dup, the same value', () => {
+  for (const b of buildScenario(TASK, S).batches) {
+    const style = styleOf(b);
+    for (const sp of spansOf(b)) {
+      assert.equal(has(sp.attributes, 'net.host.port'), style !== 'stable');
+      assert.equal(has(sp.attributes, 'server.port'), style !== 'old');
+      if (style === 'dup') assert.equal(attr(sp.attributes, 'net.host.port'), attr(sp.attributes, 'server.port'));
+    }
+  }
+});
+
+test('grading: the one service name in the value is read whatever surrounds it; a decoy fails; none or several is inconclusive and free', () => {
   const a = buildScenario(TASK, S);
-  const right = a.answers.service;
-  const decoy = SERVICES.find((n) => n !== right);
-  assert.equal(a.grade('service', right), 'pass');
-  assert.equal(a.grade('service', `  ${right.toUpperCase()}\n`), 'pass');
-  assert.equal(a.grade('service', decoy), 'fail');
-  assert.equal(a.grade('service', 'not-a-service-in-the-pool'), 'fail');
-  for (const v of ['', '   ', `the service is ${right}`, `${right} ${decoy}`, 'x'.repeat(101), 42, null, undefined, {}]) assert.equal(a.grade('service', v), 'inconclusive', JSON.stringify(v));
-  assert.equal(a.grade('other', right), 'inconclusive', 'an unknown question');
-  assert.equal(a.normalise('service', `  ${right.toUpperCase()} `), right);
-  assert.equal(a.normalise('service', 'two words'), '', 'what grade will not read, normalise does not key');
-  assert.equal(canonical(' A-b '), 'a-b');
-  assert.equal(semconv.normalise('service', 'X'), 'x');
+  const x = a.answers.service;
+  const decoy = SERVICES.find((n) => n !== x);
+  const other = SERVICES.find((n) => n !== x && n !== decoy);
+  for (const v of [x, `${x}.`, `${x},`, `"${x}"`, `'${x}'`, `\`${x}\``, `\u201c${x}\u201d`, `service.name=${x}`, `service.name: ${x}`, `${x}\u200b`, `\u200b${x}`, `${x.slice(0, 3)}\u200b${x.slice(3)}`, ` - ${x}`, `it is ${x}`, `  ${x.toUpperCase()}\n`, `it is ${x}, I think.`, `${x} ${x}`]) {
+    assert.equal(a.grade('service', v), 'pass', JSON.stringify(v));
+  }
+  for (const v of [decoy, `${decoy}.`, `service.name=${decoy}`, `it is ${decoy}`]) assert.equal(a.grade('service', v), 'fail', JSON.stringify(v));
+  for (const v of [`${x} and ${decoy}`, `${decoy}, ${other}`, 'not sure', '', '   ', 'x'.repeat(5000), 'service.name', 'not-a-service-in-the-pool', 42, null, undefined, {}]) assert.equal(a.grade('service', v), 'inconclusive', JSON.stringify(v));
+  assert.equal(a.grade('other', x), 'inconclusive', 'an unknown question');
+  assert.equal(a.grade('service', `${'word '.repeat(2000)}${x}`), 'pass', 'a long value with the name in it is still read');
+  for (const v of [`${x}--tail`, `_${x}`, `${x}_`]) assert.equal(a.grade('service', v), 'inconclusive', `a stray - or _ is not the name: ${v}`);
+  assert.equal(a.grade('service', `${x}-2`), 'inconclusive', 'a longer token is not the name');
+  assert.equal(a.grade('service', `${x}.${decoy}`), 'inconclusive', 'a dotted run is one token, not two names');
+});
+
+test('normalise is the same reading as grade: the charge key is the one name, and nothing for what grade will not read', () => {
+  const a = buildScenario(TASK, S);
+  const x = a.answers.service;
+  const decoy = SERVICES.find((n) => n !== x);
+  for (const v of [decoy.toUpperCase(), `"${decoy}".`, `service.name=${decoy}`, `${decoy}\u200b`]) assert.equal(a.normalise('service', v), decoy, JSON.stringify(v));
+  for (const v of ['two words', `${x} ${decoy}`, '', 7]) assert.equal(a.normalise('service', v), '', JSON.stringify(v));
+  assert.equal(semconv.normalise('service', ` ${SERVICES[0].toUpperCase()} `), SERVICES[0]);
 });
 
 test('building twice gives the same answers, grades and batches (a batch sent twice cannot change the answer)', () => {
@@ -237,5 +264,17 @@ test('a bad seed is refused with the exact message, never built', () => {
   for (const seed of [-1, 1.5, 2 ** 32, NaN, '7', undefined]) {
     assert.throws(() => semconv.build({ seed, t0: S.t0 }), { name: 'TypeError', message: 'seed must be an integer in 0..2^32-1' }, String(seed));
   }
-  assert.equal(STYLE.old, 'old');
+});
+
+test('readName (the helper both seeded tasks share): a name may carry digits, dots, hyphens and underscores; a trailing full stop is not part of it; a key is not a name', () => {
+  const known = ['pay-v2', 'a.b_c', 'plain', '2fa'];
+  assert.equal(readName('the 2fa.', known), '2fa');
+  assert.equal(readName('pay-v2.', known), 'pay-v2');
+  assert.equal(readName('Name = A.B_C.', known), 'a.b_c');
+  assert.equal(readName('service.name=plain', known), 'plain');
+  assert.equal(readName('plain plain', known), 'plain', 'the same name twice is one candidate');
+  assert.equal(readName('plain pay-v2', known), '');
+  assert.equal(readName('pay', known), '', 'a part of a name is not the name');
+  assert.equal(readName('a.b', known), '');
+  assert.equal(readName(undefined, known), '');
 });

@@ -167,3 +167,17 @@ test('the trace is small, deterministic and shares one trace id; the link keeps 
   assert.equal(a.linkParams.attemptId, S.attemptId);
   assert.deepEqual(a.probeSignals, ['traces']);
 });
+
+test('grading: the one deployment name in the value is read whatever surrounds it; a decoy fails; none or several is inconclusive and free (answer-text.mjs)', () => {
+  for (const seed of SEEDS) {
+    const a = buildScenario('who-deployment', { ...S, seed });
+    const x = a.answers.deployment;
+    const decoy = DEPLOYMENTS.find((d) => d !== x);
+    for (const v of [x, `${x}.`, `${x},`, `"${x}"`, `'${x}'`, `\`${x}\``, `\u201c${x}\u201d`, `k8s.deployment.name=${x}`, `${x}\u200b`, `${x.slice(0, 3)}\u200b${x.slice(3)}`, `it is ${x}`, `  ${x.toUpperCase()}\n`]) assert.equal(a.grade('deployment', v), 'pass', `${seed} ${JSON.stringify(v)}`);
+    for (const v of [decoy, `${decoy}.`, `it is ${decoy}`, 'edge-api', 'ledger', 'notifications']) assert.equal(a.grade('deployment', v), 'fail', `${seed} ${JSON.stringify(v)}`);
+    for (const v of [`${x} and ${decoy}`, `${x}--tail`, `_${x}`, 'not sure', '', '  ', FALLBACK_SERVICE, `${x}-5d8f7c9b6-x2k4p`, 9, null]) assert.equal(a.grade('deployment', v), 'inconclusive', `${seed} ${JSON.stringify(v)}`);
+    assert.equal(a.grade('other', x), 'inconclusive');
+    assert.equal(a.normalise('deployment', `"${decoy.toUpperCase()}".`), decoy);
+    assert.equal(a.normalise('deployment', `${x} ${decoy}`), '');
+  }
+});

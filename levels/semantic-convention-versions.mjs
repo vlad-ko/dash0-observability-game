@@ -11,7 +11,7 @@
 // claimed: that a backend (Dash0 included) reads the old and the stable names as one, which the wrong answer "the backend treats
 // them as the same attribute" rests on as reasoning (a filter matches the key it names).
 // Spec: https://opentelemetry.io/docs/specs/semconv/non-normative/http-migration/ , https://opentelemetry.io/docs/specs/semconv/http/http-spans/
-// Dash0 docs: https://www.dash0.com/docs/dash0/dashboards/reference-drilldown-filter-translation , https://www.dash0.com/docs/dash0/miscellaneous/glossary/semantic-convention-upgrades , https://www.dash0.com/docs/dash0/key-concepts/deeplink-urls
+// Dash0 docs: https://www.dash0.com/docs/dash0/dashboards/reference-drilldown-filter-translation , https://www.dash0.com/docs/dash0/miscellaneous/glossary/semantic-convention-upgrades , https://www.dash0.com/docs/dash0/miscellaneous/glossary/deeplink-urls
 //
 // Facts used (read on the migration page and the HTTP spans page, 2026-11-05, except where noted): the migration page maps `http.method`
 // to `http.request.method`, `http.status_code` to `http.response.status_code`, `net.host.port` to `server.port` on server spans, and
@@ -45,7 +45,7 @@
 // default of a new dataset is not documented. 2. That Dash0 shows `http.method` and `http.request.method` as separate attributes on the
 // span, and lets a player filter on an attribute that is set (the exact label of that operator in the UI is not named in the step) and
 // group by service in the Trace Explorer. 3. That the player can see which attribute names a span carries in the Span Sidebar. The step's
-// words say: filter the spans by the `http.method` attribute and group them by service.
+// words name both attributes and leave the method (filtering by attribute, grouping by service) to the player.
 //
 // The words are in content/core/levels/semantic-convention-versions.mjs (docs/CONTENT.md); this file keeps the answers and the wiring.
 import CORE from '../content/core/levels/semantic-convention-versions.mjs';
