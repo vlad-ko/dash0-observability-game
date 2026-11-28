@@ -789,6 +789,31 @@ test(`${DOWN_AFTER} refused answers (the server's 400 or 413) are the player's i
   assert.doesNotMatch(q('#d1-feedback').textContent, /seconds/, 'no wait is named');
 });
 
+test('an answer the server could not read (inconclusive, reason answer) says it did not count, to check its format and which question it was, never "does not match", and is no outage: no charge, no skip offer', async () => {
+  const api = fakeApi({ checks: [{ outcome: 'inconclusive', charge: false, reason: 'answer' }] });
+  const run = open(FULL(), { api });
+  toTask();
+  await start();
+  for (let i = 0; i < DOWN_AFTER + 1; i++) await check();
+  const label = dash0Spec().fields[0].label;
+  assert.equal(q('#d1-feedback').textContent, COPY.reasons.answer.replace('{field}', label));
+  assert.equal(q('#d1-feedback').textContent, 'The game could not read your answer, so it did not count. Check its format and try again. The question was: The operation');
+  assert.doesNotMatch(q('#d1-feedback').textContent, /does not match|not quite|wrong|\{field\}/i);
+  assert.equal(q('#d1-skip') === null, true, 'an unreadable answer is the player\'s input, not an outage');
+  assert.deepEqual(api.skipped, []);
+  assert.equal(run.mistakes(), 0);
+});
+
+test('an unreadable answer with no field to name (a malformed body, no question) falls back to a line without one', async () => {
+  const api = fakeApi({ starts: [{ ok: false, outcome: 'inconclusive', reason: 'answer' }] });
+  open(FULL(), { api });
+  toTask();
+  await start();
+  assert.equal(q('#d1-feedback').textContent, COPY.reasons.answerNoField);
+  assert.doesNotMatch(q('#d1-feedback').textContent, /\{field\}|does not match/);
+  assert.match(COPY.reasons.answerNoField, /could not read that answer, so it did not count\. Check its format and try again\./);
+});
+
 test('an answer over 200 characters is refused here: a message, no request, no charge', async () => {
   const api = fakeApi();
   const run = open(FULL(), { api });

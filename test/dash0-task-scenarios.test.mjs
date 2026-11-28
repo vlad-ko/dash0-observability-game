@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { answersFrom, buildIncident } from '../lib/incident-lab.mjs';
 import { encodeResourceSpans, RESOURCE_ATTRIBUTES, SERVICE_NAME, SERVICE_VERSION } from '../lib/otlp/encode.mjs';
 import * as scenario from '../lib/dash0-task/scenario.mjs';
-import { batchResourceProblems, SCENARIOS, scenarioProblems } from '../lib/dash0-task/scenarios/index.mjs';
+import { batchResourceProblems, batchScopeProblems, SCENARIOS, scenarioProblems } from '../lib/dash0-task/scenarios/index.mjs';
 import { stampFor } from '../lib/dash0-task/stamp.mjs';
 import metricsOnly, { METRICS_ID } from './fixtures/scenario-metrics.mjs';
 import twoSignals, { TWO_SIGNALS_ID } from './fixtures/scenario-two-signals.mjs';
@@ -176,4 +176,31 @@ test('a batch resource that could name a player or break the envelope is refused
   assert.deepEqual(batchResourceProblems({ 'k8s.x': {} }), ['the resource attribute k8s.x must be a string, number or boolean']);
   assert.deepEqual(batchResourceProblems({ 'k8s.x': undefined }), ['the resource attribute k8s.x must be a string, number or boolean']);
   assert.deepEqual(batchResourceProblems({ 'service.name': '' }), ['service.name may not be empty']);
+});
+
+const withScope = (scope) => ({
+  ...twoSignals,
+  build: ({ t0 }) => ({ batches: [{ signal: 'traces', ...(scope === undefined ? {} : { scope }), drafts: [{ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16), name: 'x', startMs: t0, endMs: t0 + 1 }] }], answers: { code: 'x' } }),
+});
+const scopeOf = (m) => scenario.buildScenarioFrom(m, { ...S, taskId: TWO_SIGNALS_ID }).batches[0].body.resourceSpans[0].scopeSpans[0].scope;
+
+test('a batch may carry its own scope: it is encoded as given, a batch without one keeps the game scope, and the stamp stays on the records', () => {
+  assert.deepEqual(scopeOf(withScope(undefined)), { name: SERVICE_NAME, version: SERVICE_VERSION }, 'no scope: byte for byte the old one');
+  assert.deepEqual(scopeOf(withScope({ name: '@opentelemetry/instrumentation-mysql2', version: '0.50.0' })), { name: '@opentelemetry/instrumentation-mysql2', version: '0.50.0' });
+  assert.deepEqual(scopeOf(withScope({ name: 'cart-service' })), { name: 'cart-service', version: undefined }, 'the version is optional');
+  const built = scenario.buildScenarioFrom(withScope({ name: 'x', version: '1' }), { ...S, taskId: TWO_SIGNALS_ID });
+  for (const attrs of stamps(built.batches[0].body)) assert.equal(valueOf(attrs, 'game.attempt.id'), S.attemptId);
+});
+
+test('a batch scope that is not a name and a version is refused, never sent', () => {
+  for (const bad of [{ name: '' }, { name: 3 }, {}, { version: '1' }, { name: 'x', version: 1 }, { name: 'x', extra: 1 }, { name: 'x', attributes: {} }, [], null, 'text']) {
+    assert.throws(() => scopeOf(withScope(bad)), { name: 'TypeError', message: /^a batch scope / }, JSON.stringify(bad));
+  }
+  assert.deepEqual(batchScopeProblems(undefined), []);
+  assert.deepEqual(batchScopeProblems({ name: 'x' }), []);
+  assert.deepEqual(batchScopeProblems({ name: 'x', version: '1.0.0' }), []);
+  assert.deepEqual(batchScopeProblems([]), ['a batch scope must be a plain object']);
+  assert.deepEqual(batchScopeProblems({ name: '' }), ['a batch scope needs a non-empty name']);
+  assert.deepEqual(batchScopeProblems({ name: 'x', version: 1 }), ['a batch scope version must be a string']);
+  assert.deepEqual(batchScopeProblems({ name: 'x', extra: 1 }), ['a batch scope may only carry name and version, not extra']);
 });

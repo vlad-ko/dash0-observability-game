@@ -1,4 +1,4 @@
-// Text of levels/auto-vs-manual.mjs (docs/CONTENT.md).
+// Text of levels/auto-vs-manual.mjs (docs/CONTENT.md). Its last step is an In Dash0 step, whose buttons and status lines come from content/core/ui/dash0-task.mjs; the finish text says the same whether or not it ran, so it never mentions it.
 // Sort labels must not give the bucket away: the rule is in levels/auto-vs-manual.mjs and test/sort-tells.test.mjs.
 export default {
   "id": "auto-vs-manual",
@@ -402,6 +402,15 @@ export default {
               "label": "Upgrade the packages to their latest versions, then add the business spans with the API",
               "why": "The twins come from two registrations of the same instrumentation, and a newer version of it does not remove one of them."
             }
+          ]
+        }
+      },
+      {
+        "intro": "Now look for a duplicate on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, from one service. The fetch to the inventory service shows up as two CLIENT spans named GET. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select a span. The [[Span Sidebar]] opens.</li><li>A span's instrumentation scope, the library or module that made it, is recorded as the attributes <code>otel.scope.name</code> and <code>otel.scope.version</code>, so look in the span's attributes or its Source tab.</li></ol>Both GET spans come from the same library, so compare their scope versions: they show the two copies that traced the call. The trace has one more CLIENT span, which is not part of the pair.",
+        "dash0": {
+          "id": "avm-find",
+          "fields": [
+            { "key": "versions", "label": "What are the scope versions of the two GET spans for that fetch?", "hint": "Give two versions, separated by a comma, as Dash0 shows them. The order does not matter." }
           ]
         }
       }
