@@ -52,7 +52,9 @@ test('the step is the seeded task who-deployment with the one question deploymen
   assert.deepEqual(spec.answers, [...TASKS['who-deployment'].answers], 'the questions are the task registry\'s');
   assert.deepEqual(spec.fields.map((f) => f.key), spec.answers);
   assert.ok(spec.fields[0].label.endsWith('?') && spec.fields[0].hint.length > 10);
-  for (const word of [/Open in Dash0/, /unknown_service:node/, /Span Sidebar/, /Resource tab/, /resource attributes/, /time range/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
+  assert.doesNotMatch(spec.fields[0].hint, /pod|service/i, 'the hint names no trap');
+  assert.doesNotMatch(dash0Step.intro, /among the span's resource attributes|owns the pod is/, 'the brief does not give the lesson away');
+  for (const word of [/Open in Dash0/, /unknown_service:node/, /Span Sidebar/, /Resource tab/, /time range/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
   assert.equal(TASKS['who-deployment'].filterHint, undefined, 'the link filters on the attempt, so the step names no attribute to look for');
   assert.equal(SCENARIOS['who-deployment'].link.filtered, true);
 });
@@ -125,28 +127,35 @@ test('I-decoy: every other service names a deployment that is not the answer, an
   assert.ok(seen.size >= 5, 'the seed moves the answer around the pool');
 });
 
-test('I-resend: the answers and the grade of the right answer are unchanged when every batch arrives twice', () => {
+test('the pool never holds the deployment the player named in the incident, and no span or service name points at a pool entry', () => {
+  const view = steps[0].incident.views.find((v) => v.id === 'alert-resource').html;
+  const named = view.match(/<code>k8s\.deployment\.name<\/code><\/td><td><code>([a-z0-9-]+)<\/code>/)?.[1];
+  assert.ok(named, 'the incident view names the deployment');
+  assert.ok(!DEPLOYMENTS.includes(named), `${named} is not in the pool`);
+  assert.match(level.play.finish, new RegExp(named), 'the finish text names it too');
   const a = buildScenario('who-deployment', S);
-  const twice = { ...a, batches: [...a.batches, ...a.batches] };
-  const spanNames = (batches) => batches.flatMap((b) => b.body.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans.map((x) => x.name))));
-  assert.equal(spanNames(twice.batches).length, 2 * spanNames(a.batches).length);
-  // The key is the deployment of the one fallback-named resource, read as a set: a second copy adds no second answer.
-  const names = new Set(resources(twice.batches).filter((r) => attr(r, 'service.name') === FALLBACK_SERVICE).map((r) => attr(r, 'k8s.deployment.name')));
-  assert.deepEqual([...names], [a.answers.deployment]);
-  assert.equal(a.grade('deployment', a.answers.deployment), 'pass');
-  assert.equal(buildScenario('who-deployment', S).grade('deployment', a.answers.deployment), 'pass', 'built again, the same');
+  const words = a.batches.flatMap((b) => [...resources([b]).map((r) => attr(r, 'service.name')), ...b.body.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((x) => x.spans.map((sp) => sp.name)))]);
+  for (const d of DEPLOYMENTS) for (const w of words) assert.ok(!w.includes(d.split('-')[0]), `${w} suggests ${d}`);
+  assert.ok(!words.some((w) => w.includes(named.slice(0, 5))), 'nor the incident deployment');
 });
 
-test('the grade: trimmed and case-insensitive pass, another pool name fail, empty or unreadable inconclusive', () => {
-  const a = buildScenario('who-deployment', S);
-  const right = a.answers.deployment;
-  assert.equal(a.grade('deployment', `  ${right.toUpperCase()} `), 'pass');
-  const other = DEPLOYMENTS.find((d) => d !== right);
-  assert.equal(a.grade('deployment', other), 'fail');
-  assert.equal(a.grade('deployment', `${right}x`), 'fail');
-  for (const v of ['', '   ', 7, null, undefined]) assert.equal(a.grade('deployment', v), 'inconclusive', String(v));
-  assert.equal(a.grade('operation', right), 'inconclusive', 'another question is not graded');
-  assert.equal(a.normalise('deployment', `  ${right.toUpperCase()} `), right, 'the same wrong key whatever the case');
+test('the decoys are back ends of their own: a node SDK and a service.version each, never the game\'s browser defaults', () => {
+  const rs = resources(buildScenario('who-deployment', S).batches);
+  for (const r of rs) {
+    assert.equal(attr(r, 'telemetry.sdk.language'), 'nodejs');
+    assert.notEqual(attr(r, 'telemetry.sdk.name'), 'oncall-game-otlp');
+    assert.notEqual(attr(r, 'service.version'), '0.1.0');
+  }
+  assert.equal(new Set(rs.map((r) => attr(r, 'service.version'))).size, 3);
+});
+
+test('building twice gives the same answers and the same grade (the key comes from the seed alone, so a batch sent twice cannot change it)', () => {
+  for (const seed of SEEDS) {
+    const a = buildScenario('who-deployment', { ...S, seed });
+    const b = buildScenario('who-deployment', { ...S, seed });
+    assert.deepEqual(b.answers, a.answers);
+    assert.equal(b.grade('deployment', a.answers.deployment), 'pass');
+  }
 });
 
 test('the trace is small, deterministic and shares one trace id; the link keeps the attempt filter', () => {

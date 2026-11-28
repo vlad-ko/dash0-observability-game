@@ -5,7 +5,7 @@ export default {
   "sub": "The service with no name",
   "rewardTitle": "Name tag",
   "play": {
-    "finish": "A resource told you who was talking: the fallback name unknown_service:node gave away the missing service.name, and the k8s attributes still pointed at the notifications deployment.\n\nDash0 builds its Resources view from resource attributes: it lists Kubernetes pods and deployments and filters by resource attributes, so the pod could be found by its Kubernetes attributes even though its service name was no help.",
+    "finish": "A resource told you who was talking: the fallback name unknown_service:node gave away the missing service.name, and the k8s attributes on the alert's spans still pointed at the notifications deployment.\n\nDash0 builds its Resources view from resource attributes: it lists Kubernetes pods and deployments and filters by resource attributes, so the pod could be found by its Kubernetes attributes even though its service name was no help.",
     "steps": [
       {
         "intro": "An alert names a service nobody has heard of. Find out who owns it and why it has that name.",
@@ -107,11 +107,11 @@ export default {
         }
       },
       {
-        "intro": "Now find an owner on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, made of spans from three services. One of them has your alert's problem: its service name is the fallback, <code>unknown_service:node</code>. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select the span whose service name is <code>unknown_service:node</code>. The Span Sidebar opens.</li><li>Open its Resource tab. It shows the attributes that describe what produced the span. The deployment that owns the pod is among the span's resource attributes.</li></ol>The other two services have deployments of their own, so make sure you read the right span.",
+        "intro": "Now find an owner on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, made of spans from three services. One of them has your alert's problem: its service name is the fallback, <code>unknown_service:node</code>. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select the span whose service name is <code>unknown_service:node</code>. The [[Span Sidebar]] opens.</li><li>Open its Resource tab. It shows the attributes that describe what produced the span.</li></ol>The other two services have deployments of their own, so make sure you read the right span.",
         "dash0": {
           "id": "wit-find",
           "fields": [
-            { "key": "deployment", "label": "Which deployment owns the pod that sent the span?", "hint": "Give the name of the deployment, not the service name and not the pod name. Case does not matter." }
+            { "key": "deployment", "label": "Which deployment owns the pod that sent the span?", "hint": "Give the name of the deployment. Case does not matter." }
           ]
         }
       }

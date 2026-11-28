@@ -173,4 +173,7 @@ test('a batch resource that could name a player or break the envelope is refused
   assert.deepEqual(batchResourceProblems({ 'k8s.pod.name': 'p', 'k8s.replicas': 3, 'k8s.ok': true }), []);
   assert.equal(batchResourceProblems({ 'game.task.id': 'x' }).length, 1);
   assert.equal(batchResourceProblems([]).length, 1);
+  assert.deepEqual(batchResourceProblems({ 'k8s.x': {} }), ['the resource attribute k8s.x must be a string, number or boolean']);
+  assert.deepEqual(batchResourceProblems({ 'k8s.x': undefined }), ['the resource attribute k8s.x must be a string, number or boolean']);
+  assert.deepEqual(batchResourceProblems({ 'service.name': '' }), ['service.name may not be empty']);
 });

@@ -67,7 +67,6 @@ const SCENARIO = {
 // Step 2: what fixes it. `why` follows "Right." or "Not quite.".
 const FIX = [{ key: 'env-var', right: true }];
 
-// The level as it was, minus the words.
 // Step 3: the same question on real data. The task server grades the one answer; none is ever in this file (lib/dash0-task/tasks.mjs lists the ids).
 const DASH0 = {
   id: 'wit-find',
@@ -76,6 +75,7 @@ const DASH0 = {
   answers: ['deployment'],
 };
 
+// The level as it was, minus the words.
 const SKELETON = {
   id: 'who-is-talking',
   no: null,
