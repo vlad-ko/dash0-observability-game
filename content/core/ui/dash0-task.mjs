@@ -1,6 +1,6 @@
 // The words of the In Dash0 step (#509, docs/DECLARATIVE-LEVELS.md): its buttons, its answers to Check, and the notice a
 // player reads when a level's In Dash0 task was left out (D7). Strict JSON, plain text only, kept apart from the code that
-// draws it (lib/widgets/dash0-task-view.mjs and app.mjs). The code fills `{seconds}` (retryIn, ready), `{field}` (failedField)
+// draws it (lib/widgets/dash0-task-view.mjs and app.mjs). The code fills `{seconds}` (retryIn, ready), `{field}` (failedField, reasons.answer)
 // and `{n}` (left). `preparing` shows while a level waits for the task server and the account.
 // content-author edits this file; the rules are docs/CONTENT.md.
 export default {
@@ -68,7 +68,8 @@ export default {
     "upstream": "Dash0 did not answer just now.",
     "not-sent": "Your task data has not been sent to Dash0 yet.",
     "ingest": "The game could not send your task data to Dash0.",
-    "answer": "That answer does not match.",
+    "answer": "The game could not read your answer, so it did not count. Check its format and try again. The question was: {field}",
+    "answerNoField": "The game could not read that answer, so it did not count. Check its format and try again.",
     "network": "The game could not reach Dash0.",
     "rate-limited": "That was too many tries in a short time.",
     "expired": "This task ran out of time. Start it again.",
