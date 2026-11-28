@@ -228,6 +228,8 @@ test('grade: every signal the scenario sends must be visible before anything is 
   assert.equal(both.confirmed, 1);
   const silent = await gradeCheck({ grader: 'seeded', scenario, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000, cooldown: async () => true, probe: async (signal) => (signal === 'logs' ? { error: true } : { count: 3 }) });
   assert.equal(silent.reason, 'upstream', 'one signal that cannot be read is upstream, never visible');
+  const firstFails = await gradeCheck({ grader: 'seeded', scenario, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000, cooldown: async () => true, probe: async (signal) => (signal === 'traces' ? { error: true } : { count: 3 }) });
+  assert.equal(firstFails.reason, 'upstream', 'an error on any signal wins over data on another');
   const none = await gradeCheck({ grader: 'seeded', scenario: { ...scenario, probeSignals: [] }, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000, cooldown: async () => true, probe: async () => ({ count: 3 }) });
   assert.equal(none.reason, 'upstream', 'a scenario that names no signal to look in is never confirmed');
 });

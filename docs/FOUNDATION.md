@@ -744,7 +744,7 @@ Authoring rules: `docs/CONTENT.md` section 5.1.
 
 A task asks the player to find something in the game's own Dash0 organisation. `api/dash0-task.mjs` makes the attempt, sends its
 telemetry and grades the answer; the browser holds no spans and no key. The In Dash0 step (§2.6, #515) is its only caller, and two levels use it: `its-us` (step `its-find`, task `its-us-find`, #509 P7.2) and `connect-to-dash0` (step `connect-send`, task `connect-test-span`, the readback sender of P7.1, #509 P7.3); §2.6 holds the browser side of this wire contract.
-Code: `lib/dash0-task/` (`config.mjs`, `tag.mjs`, `stamp.mjs`, `names.mjs`, `links.mjs`, `api.mjs` are shared; `scenario.mjs`, `grade.mjs`
+Code: `lib/dash0-task/` (`config.mjs`, `tag.mjs`, `stamp.mjs`, `names.mjs`, `links.mjs`, `api.mjs`, `tasks.mjs` are shared; `scenario.mjs`, `grade.mjs`
 and `scenarios/` are SERVER ONLY, so `test/dash0-task-server-only.test.mjs` forbids any import of them from `levels/`, `lib/widgets/`, `lib/play.mjs` or
 anything reachable from `main.mjs`), over `lib/otlp/encode.mjs` and `send.mjs` (P4) and `lib/dash0/ingress.mjs`. Tests: `tools/fake-dash0.mjs`
 (an in-memory Dash0 that throws a `TypeError` for any host it was not built with) and `tools/fake-redis.mjs`; `DASH0_TASK_STUB=1` with `AUTH_STUB=1`
@@ -785,7 +785,7 @@ wires both into the dev server.
 - Telemetry (§2.10): the function ends with the same three lines, so each request has a SERVER span and the ingest call a CLIENT span. Of the `game.*` attributes only `game.api.outcome` (from the log line's `outcome`) reaches them; `game.attempt.id`, `game.player.tag` and `game.task.id` are not on the allowlist and never do.
 - Not built here (P8): the real Dash0 API adapter (`createDash0Api` throws `not implemented: P8`, so real mode answers `upstream`), the measured `SETTLE_S`,
   the 60-per-minute outbound budget, the asset cleanup. OTLP/HTTP JSON on `/v1/logs` and `/v1/metrics` is unconfirmed until P8: Dash0 does not document it for those signals (see the check in §2.10 for traces). Switching the tasks on needs the seven variables and the owner decisions D1 to D3 of #509.
-- `lib/` is deployed as static files, so `scenario.mjs` and `grade.mjs` are fetchable by URL: the answer key is safe because the seed that makes it is not in them, not because the code is hidden.
+- `lib/` is deployed as static files, so `scenario.mjs`, `grade.mjs` and `scenarios/*.mjs` are fetchable by URL: the answer key is safe because the seed that makes it is not in them, not because the code is hidden.
 
 ## 3. Invariants
 

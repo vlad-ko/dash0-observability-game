@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import { answersFrom, buildIncident } from '../lib/incident-lab.mjs';
 import { encodeResourceSpans, RESOURCE_ATTRIBUTES, SERVICE_NAME, SERVICE_VERSION } from '../lib/otlp/encode.mjs';
 import * as scenario from '../lib/dash0-task/scenario.mjs';
-import { SCENARIOS } from '../lib/dash0-task/scenarios/index.mjs';
+import { SCENARIOS, scenarioProblems } from '../lib/dash0-task/scenarios/index.mjs';
 import { stampFor } from '../lib/dash0-task/stamp.mjs';
+import metricsOnly, { METRICS_ID } from './fixtures/scenario-metrics.mjs';
 import twoSignals, { TWO_SIGNALS_ID } from './fixtures/scenario-two-signals.mjs';
 
 const S = { seed: 12345, t0: 1_800_000_000_000, tag: 'abcdefghij', attemptId: '0123456789abcdef' };
@@ -38,7 +39,7 @@ function checkBuilt(build, id) {
     const a = build(args);
     const again = build(args);
     for (const part of ['batches', 'answers', 'linkParams', 'probeSignals']) assert.deepEqual(again[part], a[part], `${id} seed ${seed}: ${part} is deterministic`);
-    const want = stampFor({ ...args, taskId: id === TWO_SIGNALS_ID ? TWO_SIGNALS_ID : id });
+    const want = stampFor({ ...args, taskId: id });
     const lists = a.batches.flatMap((b) => stamps(b.body));
     assert.ok(lists.length > 0, `${id}: sends something`);
     for (const attrs of lists) {
@@ -52,6 +53,9 @@ function checkBuilt(build, id) {
 test('2. every seeded scenario is deterministic, stamped on every record, within budget, and names its probe signals', () => {
   for (const id of seededIds) checkBuilt((args) => buildScenario(id, args), id);
   checkBuilt((args) => scenario.buildScenarioFrom(twoSignals, { ...args, taskId: TWO_SIGNALS_ID }), TWO_SIGNALS_ID);
+  checkBuilt((args) => scenario.buildScenarioFrom(metricsOnly, { ...args, taskId: METRICS_ID }), METRICS_ID);
+  const metrics = scenario.buildScenarioFrom(metricsOnly, { ...S, taskId: METRICS_ID });
+  assert.equal(stamps(metrics.batches[0].body).length, 5, 'every data point of every metric is walked');
   const two = scenario.buildScenarioFrom(twoSignals, { ...S, taskId: TWO_SIGNALS_ID });
   assert.deepEqual(two.probeSignals, ['logs', 'traces']);
   assert.deepEqual(two.batches.map((b) => b.signal), ['traces', 'logs']);
@@ -115,4 +119,29 @@ test('a readback scenario sends nothing and still names the signal its probe loo
 test('a scenario over the record budget is refused, never sent', () => {
   const big = { ...twoSignals, build: () => ({ batches: [{ signal: 'logs', drafts: Array.from({ length: scenario.MAX_RECORDS_PER_ATTEMPT + 1 }, () => ({ timeMs: 1, severity: 'info', body: 'x' })) }], answers: { code: 'x' } }) };
   assert.throws(() => scenario.buildScenarioFrom(big, { ...S, taskId: TWO_SIGNALS_ID }), RangeError);
+});
+
+const logs = (n) => ({ ...twoSignals, build: () => ({ batches: [{ signal: 'logs', drafts: Array.from({ length: n }, () => ({ timeMs: 1, severity: 'info', body: 'x' })) }], answers: { code: 'x' } }) });
+
+test('exactly MAX_RECORDS_PER_ATTEMPT records build, one more does not', () => {
+  const max = scenario.MAX_RECORDS_PER_ATTEMPT;
+  assert.equal(countRecords(scenario.buildScenarioFrom(logs(max), { ...S, taskId: TWO_SIGNALS_ID }).batches), max);
+  assert.throws(() => scenario.buildScenarioFrom(logs(max + 1), { ...S, taskId: TWO_SIGNALS_ID }), RangeError);
+});
+
+test('the budget counts metric points, not metrics', () => {
+  const points = (n) => Array.from({ length: n }, (_, i) => ({ value: i, timeMs: i }));
+  const big = { ...metricsOnly, build: () => ({ batches: [{ signal: 'metrics', drafts: [{ name: 'a', type: 'gauge', points: points(101) }, { name: 'b', type: 'gauge', points: points(101) }] }], answers: { code: 'x' } }) };
+  assert.throws(() => scenario.buildScenarioFrom(big, { ...S, taskId: METRICS_ID }), RangeError);
+});
+
+test('every registered module and fixture declares what the server reads, and a gap is named', () => {
+  for (const [id, m] of Object.entries(SCENARIOS)) assert.deepEqual(scenarioProblems(m), [], id);
+  assert.deepEqual(scenarioProblems(twoSignals), []);
+  assert.deepEqual(scenarioProblems(metricsOnly), []);
+  const { normalise, ...noNormalise } = twoSignals;
+  assert.deepEqual(scenarioProblems(noNormalise), ['normalise must be a function']);
+  assert.deepEqual(scenarioProblems({ ...SCENARIOS['connect-test-span'], readsBack: [] }), ['a readback scenario needs readsBack']);
+  assert.deepEqual(scenarioProblems({ ...SCENARIOS['its-us-find'], link: { target: 'traces' } }), ['link needs a target and filtered']);
+  assert.ok(scenarioProblems({}).length > 0);
 });
