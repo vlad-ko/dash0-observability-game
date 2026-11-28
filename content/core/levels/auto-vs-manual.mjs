@@ -406,12 +406,11 @@ export default {
         }
       },
       {
-        "intro": "Now look for a duplicate on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, from one service. One outgoing call shows up as two CLIENT spans, one nested inside the other. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select a span. The [[Span Sidebar]] opens.</li><li>A span's instrumentation scope, the library or module that made it, shows as the attributes <code>otel.scope.name</code> and <code>otel.scope.version</code>.</li></ol>The trace has other CLIENT spans too, so read the right ones.",
+        "intro": "Now look for a duplicate on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, from one service. The fetch to the inventory service shows up as two CLIENT spans named GET. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select a span. The [[Span Sidebar]] opens.</li><li>A span's instrumentation scope, the library or module that made it, is recorded as the attributes <code>otel.scope.name</code> and <code>otel.scope.version</code>, so look in the span's attributes or its Source tab.</li></ol>Both GET spans come from the same library, so compare their scope versions: they show the two copies that traced the call. The trace has one more CLIENT span, which is not part of the pair.",
         "dash0": {
           "id": "avm-find",
           "fields": [
-            { "key": "outerVersion", "label": "What is the scope version of the outer (parent) CLIENT span of that call?", "hint": "Give each version as Dash0 shows it." },
-            { "key": "innerVersion", "label": "What is the scope version of the inner (child) CLIENT span of that call?", "hint": "Give each version as Dash0 shows it." }
+            { "key": "versions", "label": "What are the scope versions of the two GET spans for that fetch?", "hint": "Give both versions as Dash0 shows them. The order does not matter." }
           ]
         }
       }

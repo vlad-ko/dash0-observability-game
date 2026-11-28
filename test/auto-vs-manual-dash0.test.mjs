@@ -9,7 +9,7 @@ import { runPlay, STEP_TYPES, validatePlay } from '../lib/play.mjs';
 import { TASKS } from '../lib/dash0-task/tasks.mjs';
 import { buildScenario } from '../lib/dash0-task/scenario.mjs';
 import { SCENARIOS } from '../lib/dash0-task/scenarios/index.mjs';
-import { MANUAL_SCOPE, SERVER_SCOPE_NAME, SIDE_SCOPE_NAME, TWIN_SCOPE_NAME, VERSIONS } from '../lib/dash0-task/scenarios/avm-scope.mjs';
+import { MANUAL_SCOPE, SERVER_SCOPE_NAME, SERVER_SCOPE_VERSION, SIDE_SCOPE_NAME, SIDE_SCOPE_VERSION, TWIN_SCOPE_NAME, VERSIONS } from '../lib/dash0-task/scenarios/avm-scope.mjs';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import CORE from '../content/core/levels/auto-vs-manual.mjs';
@@ -24,14 +24,13 @@ const attr = (list, key) => list.find((a) => a.key === key)?.value?.stringValue;
 const spansOf = (a) => a.batches.flatMap((b) => b.body.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans.map((sp) => ({ ...sp, scope: s.scope.name, scopeVersion: s.scope.version, resource: r.resource.attributes })))));
 const CLIENT = 3; // OTLP SpanKind
 const SERVER = 2;
-/** The two CLIENT spans of the one outgoing call: the outer, and the inner that is its child. */
+/** The two GET CLIENT spans of the one fetch, and all the CLIENT spans. */
 function pair(a) {
   const clients = spansOf(a).filter((s) => s.kind === CLIENT);
-  const inner = clients.filter((c) => clients.some((o) => o.spanId === c.parentSpanId));
-  assert.equal(inner.length, 1, 'exactly one CLIENT span is the child of another');
-  return { inner: inner[0], outer: clients.find((o) => o.spanId === inner[0].parentSpanId), clients };
+  const twins = clients.filter((c) => c.name === 'GET');
+  assert.equal(twins.length, 2, 'exactly two GET CLIENT spans');
+  return { twins, clients };
 }
-const versions = (a) => spansOf(a).map((s) => s.scopeVersion);
 const filesUnder = (dir) => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? filesUnder(join(dir, f)) : [join(dir, f)]));
 
 function fakeApi({ available, reason = null }) {
@@ -58,19 +57,18 @@ test('the In Dash0 step is last, after the sort and the two choices, and the pla
   assert.deepEqual(steps.map((s) => Object.keys(s).find((k) => ['sort', 'choice', 'dash0'].includes(k))), ['sort', 'choice', 'choice', 'dash0']);
 });
 
-test('the step is the seeded task avm-scope with the questions outerVersion and innerVersion, each with a label and a hint, and it names the attributes, not a sidebar tab, the cause or the span to pick', () => {
+test('the step is the seeded task avm-scope with the one question versions, a label and a hint, and it names the attributes, not a sidebar tab, the cause or the values', () => {
   const spec = dash0Step.dash0;
   assert.equal(spec.task, 'avm-scope');
   assert.equal(spec.grader, 'seeded');
-  assert.deepEqual(spec.answers, ['outerVersion', 'innerVersion']);
+  assert.deepEqual(spec.answers, ['versions']);
   assert.deepEqual(spec.answers, [...TASKS['avm-scope'].answers], 'the questions are the task registry\'s');
   assert.deepEqual(spec.fields.map((f) => f.key), spec.answers);
-  assert.match(spec.fields[0].label, /outer \(parent\)/);
-  assert.match(spec.fields[1].label, /inner \(child\)/);
-  for (const f of spec.fields) assert.equal(f.hint, 'Give each version as Dash0 shows it.');
-  for (const word of [/Open in Dash0/, /CLIENT/, /<code>otel\.scope\.name<\/code>/, /<code>otel\.scope\.version<\/code>/, /Span Sidebar/, /time range/, /library or module/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
-  assert.doesNotMatch(dash0Step.intro, /\b(Scope|Resource|Overview|Attributes|Source) tab\b/, 'no sidebar tab is named for the scope (where it shows is not confirmed)');
-  assert.doesNotMatch(dash0Step.intro, /because|registered|twice|same instrumentation|inner one|child of/i, 'the brief gives neither the cause nor the span to pick');
+  assert.match(spec.fields[0].label, /scope versions of the two GET spans for that fetch/);
+  assert.match(spec.fields[0].hint, /order does not matter/);
+  for (const word of [/Open in Dash0/, /fetch to the inventory service/, /two CLIENT spans named GET/, /<code>otel\.scope\.name<\/code>/, /<code>otel\.scope\.version<\/code>/, /Span Sidebar/, /Source tab/, /time range/, /library or module/, /same library, so compare their scope versions/, /one more CLIENT span/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
+  assert.doesNotMatch(dash0Step.intro, /\b(Scope|Resource|Overview|Attributes) tab\b/, 'no other sidebar tab is named for the scope');
+  assert.doesNotMatch(dash0Step.intro, /because|registered|twice|two setups|nested/i, 'the brief gives neither the cause nor the shape');
   assert.doesNotMatch(dash0Step.intro, /—/, 'no em dashes');
   assert.equal(SCENARIOS['avm-scope'].link.filtered, true);
   assert.equal(SCENARIOS['avm-scope'].link.target, 'traces');
@@ -121,42 +119,42 @@ test('with the task available the fix leads on, by Next and not Finish, to the S
   assert.equal(results.length, 0);
 });
 
-test('the twins are one instrumentation registered twice: same scope name and kind, the same call name, the inner nested in the outer, the answers their scope versions', () => {
+test('the twins are one instrumentation registered twice: same scope name, kind and call name, siblings under the SERVER span with the same start and end, and the answer is their two versions', () => {
   for (const seed of SEEDS) {
     const a = buildScenario('avm-scope', { ...S, seed });
-    const { inner, outer } = pair(a);
-    assert.equal(outer.scope, TWIN_SCOPE_NAME);
-    assert.equal(inner.scope, TWIN_SCOPE_NAME, 'both come from the one instrumentation');
-    assert.equal(outer.name, 'GET', 'the HTTP client span name: the method');
-    assert.equal(inner.name, 'GET');
-    assert.equal(outer.traceId, inner.traceId);
-    assert.equal(a.answers.outerVersion, outer.scopeVersion, `seed ${seed}: the outer answer is the outer span's version`);
-    assert.equal(a.answers.innerVersion, inner.scopeVersion, `seed ${seed}: the inner answer is the inner span's version`);
-    assert.ok(VERSIONS.includes(a.answers.outerVersion) && VERSIONS.includes(a.answers.innerVersion));
+    const { twins } = pair(a);
+    const server = spansOf(a).find((s) => s.kind === SERVER);
+    for (const t of twins) {
+      assert.equal(t.scope, TWIN_SCOPE_NAME, 'both come from the one instrumentation');
+      assert.equal(t.parentSpanId, server.spanId, 'a sibling under the SERVER span, not nested');
+    }
+    assert.equal(twins[0].startTimeUnixNano, twins[1].startTimeUnixNano, 'they start together');
+    assert.equal(twins[0].endTimeUnixNano, twins[1].endTimeUnixNano, 'and end together');
+    assert.notEqual(twins[0].spanId, twins[1].spanId);
+    assert.deepEqual(a.answers, { versions: [twins[0].scopeVersion, twins[1].scopeVersion].sort().join(',') }, `seed ${seed}: the answer is the pair`);
+    assert.ok(twins.every((t) => VERSIONS.includes(t.scopeVersion)), 'published undici versions');
   }
 });
 
-test('every scope version in the trace is different, the answers vary with the seed, and none is the service\'s own version', () => {
-  const outers = new Set();
-  const inners = new Set();
+test('every scope version in the trace is different, and the answer varies with the seed', () => {
+  const pairs = new Set();
   for (let seed = 0; seed < 300; seed++) {
     const a = buildScenario('avm-scope', { ...S, seed });
-    const all = versions(a);
-    const clientVersions = spansOf(a).filter((s) => s.scope !== MANUAL_SCOPE.name).map((s) => s.scopeVersion);
-    assert.equal(new Set(clientVersions).size, clientVersions.length, `seed ${seed}: the instrumentation versions are all different`);
-    assert.ok(!clientVersions.includes(MANUAL_SCOPE.version));
-    assert.notEqual(a.answers.outerVersion, a.answers.innerVersion);
-    assert.ok(all.every((v) => typeof v === 'string' && v !== ''));
-    outers.add(a.answers.outerVersion);
-    inners.add(a.answers.innerVersion);
+    const vs = spansOf(a).filter((s) => s.scope !== MANUAL_SCOPE.name).map((s) => s.scopeVersion);
+    assert.equal(vs.length, 4);
+    assert.equal(new Set(vs).size, 4, `seed ${seed}: the instrumentation versions are all different`);
+    assert.ok(!vs.includes(MANUAL_SCOPE.version));
+    pairs.add(a.answers.versions);
   }
-  assert.ok(outers.size >= 40 && inners.size >= 40, `the seed moves each answer around the range (saw ${outers.size} and ${inners.size})`);
+  assert.ok(pairs.size >= 100, `the seed moves the answer around the pairs (saw ${pairs.size})`);
+  assert.equal(new Set(VERSIONS).size, VERSIONS.length);
+  assert.ok(![SERVER_SCOPE_VERSION, SIDE_SCOPE_VERSION].some((v) => VERSIONS.includes(v)), 'the other scopes\' versions are never a twin\'s');
 });
 
 test('no version the task can send appears anywhere under content/, so none can be read off the level\'s words', () => {
   const text = filesUnder(new URL('../content', import.meta.url).pathname).map((f) => readFileSync(f, 'utf8')).join('\n');
   for (const v of VERSIONS) assert.ok(!new RegExp(`(?<![\\d.])${v.replaceAll('.', '\\.')}(?![\\d.]*\\d)`).test(text), `${v} is in content/`);
-  assert.ok(VERSIONS.length >= 100);
+  assert.ok(VERSIONS.length >= 30);
 });
 
 test('the trace is one back-end service with a manual scope, an automatic SERVER span and a single CLIENT span from another instrumentation to the side', () => {
@@ -175,31 +173,44 @@ test('the trace is one back-end service with a manual scope, an automatic SERVER
   assert.equal(clients.length, 3, 'two for the duplicate, one other outgoing call');
   const side = clients.filter((c) => c.scope === SIDE_SCOPE_NAME);
   assert.equal(side.length, 1);
-  assert.notEqual(side[0].scope, TWIN_SCOPE_NAME);
+  assert.equal(side[0].name, 'pg.query:SELECT carts', 'named the way the package names it');
+  assert.equal(side[0].parentSpanId, spans.find((s) => s.kind === SERVER).spanId, 'a child of the SERVER span');
   assert.deepEqual(buildScenario('avm-scope', S).batches, a.batches, 'deterministic');
   assert.equal(a.linkParams.attemptId, S.attemptId);
   assert.deepEqual(a.probeSignals, ['traces']);
 });
 
-test('grading: each version passes in any case, padded or with a leading v; the side call, the SERVER, the swapped twin and another seed fail; empty is inconclusive; the charge key is canonical', () => {
+test('grading: the two versions in either order pass, in any case, padded, with a leading v, split by comma, space or and', () => {
   const a = buildScenario('avm-scope', S);
-  const { inner, outer, clients } = pair(a);
-  const server = spansOf(a).find((s) => s.kind === SERVER);
-  const side = clients.find((c) => c.scope === SIDE_SCOPE_NAME);
-  const other = buildScenario('avm-scope', { ...S, seed: S.seed + 1 });
-  for (const q2 of ['outerVersion', 'innerVersion']) {
-    const own = a.answers[q2];
-    assert.equal(a.grade(q2, own), 'pass');
-    assert.equal(a.grade(q2, `  v${own} `), 'pass');
-    assert.equal(a.grade(q2, `V${own}`), 'pass');
-    for (const wrong of [side.scopeVersion, server.scopeVersion, MANUAL_SCOPE.version, other.answers[q2], other.answers.outerVersion]) assert.equal(a.grade(q2, wrong), 'fail', `${q2} ${wrong}`);
-    assert.equal(a.grade(q2, ''), 'inconclusive');
-    assert.equal(a.grade(q2, '   '), 'inconclusive');
-    assert.equal(a.grade(q2, 7), 'inconclusive');
+  const [x, y] = a.answers.versions.split(',');
+  for (const v of [`${x},${y}`, `${y},${x}`, `${y} ${x}`, ` V${x} and v${y} `, `${x.toUpperCase()}, ${y}`, `${x}\n${y}`]) assert.equal(a.grade('versions', v), 'pass', v);
+});
+
+test('grading: a swapped-in decoy, the other scopes\' versions and another seed\'s pair fail', () => {
+  const a = buildScenario('avm-scope', S);
+  const [x, y] = a.answers.versions.split(',');
+  const spans = spansOf(a);
+  const server = spans.find((s) => s.kind === SERVER).scopeVersion;
+  const side = spans.find((s) => s.scope === SIDE_SCOPE_NAME).scopeVersion;
+  for (const wrong of [`${x},${server}`, `${y},${side}`, `${server},${side}`, `${x},${MANUAL_SCOPE.version}`, `${x},${x === '0.10.0' ? '0.10.1' : '0.10.0'}`]) assert.equal(a.grade('versions', wrong), 'fail', wrong);
+  let other;
+  for (let seed = S.seed + 1; other === undefined; seed++) {
+    const b = buildScenario('avm-scope', { ...S, seed });
+    if (b.answers.versions !== a.answers.versions) other = b.answers.versions;
   }
-  assert.equal(a.grade('innerVersion', outer.scopeVersion), 'fail', 'the swapped twin');
-  assert.equal(a.grade('outerVersion', inner.scopeVersion), 'fail', 'the swapped twin');
-  assert.equal(a.grade('scope', 'x'), 'inconclusive', 'an unknown question');
-  assert.equal(a.normalise('innerVersion', '  V0.44.1 '), '0.44.1');
-  assert.equal(a.normalise('innerVersion', '0.44.1'), '0.44.1');
+  assert.equal(a.grade('versions', other), 'fail', 'another seed\'s answer');
+});
+
+test('grading: empty, one version, three versions, a repeat or an unreadable value is inconclusive, never a fail', () => {
+  const a = buildScenario('avm-scope', S);
+  const [x, y] = a.answers.versions.split(',');
+  for (const v of ['', '   ', x, `${x},${x}`, `${x},${y},0.12.0`, `${x},${x},${y}`, `${x} and`, 'none', 7, null, undefined]) assert.equal(a.grade('versions', v), 'inconclusive', String(v));
+  assert.equal(a.grade('scope', `${x},${y}`), 'inconclusive', 'an unknown question');
+});
+
+test('the charge key is the sorted pair, so the same wrong pair in either order is one key', () => {
+  const a = buildScenario('avm-scope', S);
+  assert.equal(a.normalise('versions', ' V0.30.0 and 0.12.0'), '0.12.0,0.30.0');
+  assert.equal(a.normalise('versions', '0.12.0, 0.30.0'), a.normalise('versions', '0.30.0 0.12.0'));
+  assert.notEqual(a.normalise('versions', '0.12.0,0.30.0'), a.normalise('versions', '0.12.0,0.31.0'));
 });
