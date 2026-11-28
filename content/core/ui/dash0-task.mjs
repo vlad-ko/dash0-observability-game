@@ -68,7 +68,7 @@ export default {
     "upstream": "Dash0 did not answer just now.",
     "not-sent": "Your task data has not been sent to Dash0 yet.",
     "ingest": "The game could not send your task data to Dash0.",
-    "answer": "The game could not read your answer to {field}, so it did not count. Check its format and try again.",
+    "answer": "The game could not read your answer, so it did not count. Check its format and try again. The question was: {field}",
     "answerNoField": "The game could not read that answer, so it did not count. Check its format and try again.",
     "network": "The game could not reach Dash0.",
     "rate-limited": "That was too many tries in a short time.",
