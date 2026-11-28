@@ -1,16 +1,12 @@
 // lib/dash0-task/tasks.mjs is the browser-safe list of tasks (id, grader, question ids, never an answer); the server's own
-// definitions are lib/dash0-task/scenario.mjs (#514). The two must agree, or a level could name a task the server refuses.
-// scenario.mjs is server only (a level, play, widget or main may not import it), but a test may. It lands with #514: until it
-// is on this branch the agreement test is skipped (it runs as soon as the file exists).
+// definitions are lib/dash0-task/scenarios/ through lib/dash0-task/scenario.mjs (#514, #509 P9.0). The two must agree, or a level
+// could name a task the server refuses. scenario.mjs is server only (a level, play, widget or main may not import it), but a test may.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { TASKS, taskOf } from '../lib/dash0-task/tasks.mjs';
 
-const SCENARIO = new URL('../lib/dash0-task/scenario.mjs', import.meta.url);
-
 test('TASKS holds only ids, graders and question ids (no seed, no key, no answer value)', () => {
-  assert.deepEqual(Object.keys(TASKS).sort(), ['connect-test-span', 'its-us-find']);
+  assert.ok(Object.keys(TASKS).length >= 2);
   for (const [id, t] of Object.entries(TASKS)) {
     assert.deepEqual(Object.keys(t).filter((k) => !['grader', 'answers', 'send', 'filterHint'].includes(k)), [], id);
     assert.ok(['seeded', 'readback'].includes(t.grader), id);
@@ -21,8 +17,8 @@ test('TASKS holds only ids, graders and question ids (no seed, no key, no answer
   assert.equal(taskOf('nope'), null);
 });
 
-test('TASKS agrees with the server task definitions (runs once lib/dash0-task/scenario.mjs exists, with #514)', { skip: !existsSync(SCENARIO) && 'lib/dash0-task/scenario.mjs is not on this branch (#514 is not merged here)' }, async () => {
-  const server = await import(SCENARIO.href);
+test('TASKS agrees with the server task definitions', async () => {
+  const server = await import('../lib/dash0-task/scenario.mjs');
   assert.deepEqual(Object.keys(TASKS).sort(), Object.keys(server.TASKS).sort(), 'the same task ids');
   for (const id of Object.keys(TASKS)) {
     assert.equal(TASKS[id].grader, server.TASKS[id].grader, `${id}: the same grader`);

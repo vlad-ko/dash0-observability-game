@@ -4,7 +4,7 @@
 //   createFakeDash0({now, lagMs, hosts, ingestToken}) -> {fetch, countAttempt, findAssets, fail, records, assets, calls}
 //   records   every record received: {signal, attemptId, tag, taskId, receivedAt}. It is only COUNTED once receivedAt + lagMs <= now().
 //   assets    the assets findAssets lists: {origin, kind}; a test pushes them.
-//   calls     every API call: {op, attemptId | originPrefix, from, to}
+//   calls     every API call: {op, attemptId | originPrefix, from, to, dataSignal}
 //   fail(mode, where = 'both')   mode is 401 | 403 | 429 | 500 | 'timeout' | 'malformed' | null (healthy again); where is 'ingest', 'api' or 'both'.
 //     ingest: the status; 'timeout' never answers until aborted; 'malformed' is a 200 with a body that is not JSON.
 //     api:    the call rejects (with `status` for a status), 'timeout' rejects when `signal` aborts, 'malformed' resolves a count that is not a number.
@@ -74,10 +74,11 @@ export function createFakeDash0({ now, lagMs = 0, hosts, ingestToken = null } = 
     return mode;
   }
 
-  async function countAttempt(attemptId, { signal, from, to } = {}) {
-    calls.push({ op: 'countAttempt', attemptId, from, to });
+  // `dataSignal` ('traces' | 'logs' | 'metrics') counts one signal; omitted counts them all.
+  async function countAttempt(attemptId, { signal, from, to, dataSignal } = {}) {
+    calls.push({ op: 'countAttempt', attemptId, from, to, dataSignal });
     if ((await apiFault(signal)) === 'malformed') return { count: 'many' };
-    const count = records.filter((r) => r.attemptId === attemptId && r.receivedAt + lagMs <= now()).length;
+    const count = records.filter((r) => r.attemptId === attemptId && (dataSignal === undefined || r.signal === dataSignal) && r.receivedAt + lagMs <= now()).length;
     return { count };
   }
 

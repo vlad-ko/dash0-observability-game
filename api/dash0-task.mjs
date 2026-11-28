@@ -155,8 +155,8 @@ export function createDash0Task({
     return true;
   }
 
-  /** `{count}` or `{error:true}`: a failure, a timeout or an answer that is not a count is "could not say", never zero. */
-  async function probe(attempt) {
+  /** `{count}` or `{error:true}` for one signal: a failure, a timeout or an answer that is not a count is "could not say", never zero. */
+  async function probe(attempt, dataSignal) {
     const ctl = new AbortController();
     const limit = new Promise((_, reject) => {
       ctl.signal.addEventListener('abort', () => reject(new Error('probe timeout')), { once: true });
@@ -164,7 +164,7 @@ export function createDash0Task({
     const timer = setTimeout(() => ctl.abort(), timeoutMs ?? PROBE_TIMEOUT_MS);
     try {
       const got = await Promise.race([
-        api.countAttempt(attempt.attemptId, { signal: ctl.signal, from: attempt.t0 - 60_000, to: now() + 60_000 }),
+        api.countAttempt(attempt.attemptId, { signal: ctl.signal, from: attempt.t0 - 60_000, to: now() + 60_000, dataSignal }),
         limit,
       ]);
       return Number.isInteger(got?.count) && got.count >= 0 ? { count: got.count } : { error: true };
@@ -221,7 +221,7 @@ export function createDash0Task({
       sentAt: attempt.sentAt,
       now: now(),
       cooldown: async () => (await redis.command(['SET', keys.taskCooldown(pid, attempt.attemptId), '1', 'NX', 'EX', COOLDOWN_S])) !== null,
-      probe: () => probe(attempt),
+      probe: (dataSignal) => probe(attempt, dataSignal),
       seen: attempt.seen,
       confirm: async () => { await mark(pid, taskId, seenField(taskId), attempt.attemptId, { at: now() }); },
     });

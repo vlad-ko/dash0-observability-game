@@ -450,6 +450,7 @@ test('settling: a wrong answer one millisecond early is inconclusive and makes n
   assert.equal(t.dash0.calls.length, 1);
   assert.equal(t.dash0.calls[0].attemptId, body.attemptId);
   assert.equal(typeof t.dash0.calls[0].from, 'number');
+  assert.equal(t.dash0.calls[0].dataSignal, 'traces', 'the probe looks in the signal the task sent');
   assert.ok(t.dash0.calls[0].to > t.dash0.calls[0].from);
 });
 
