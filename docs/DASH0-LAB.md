@@ -13,7 +13,7 @@ Every Dash0 fact not yet confirmed is marked `VERIFY (#195)` in code and listed 
 - Each phase is one PR against main, never stacked.
 
 ## Hosts and CSP
-`INGRESS_HOSTS` in `lib/dash0/ingress.mjs` is the single authority: the validator's allowlist and, enforced by `test/static.test.mjs`, the `vercel.json` `connect-src` origins minus `'self'`. It ships the four regional hosts (inferred, see Sources for the P6 facts), so `connect-src` is `'self'` plus those four `https://` origins and live mode is open wherever `fetch` exists. `PRACTICE_HOSTS` (a reserved `.invalid` host) belongs to the simulated ingress and is never a CSP origin.
+`INGRESS_HOSTS` in `lib/dash0/ingress.mjs` is the single authority: the validator's allowlist and, enforced by `test/static.test.mjs`, the `vercel.json` `connect-src` origins minus `'self'`. It ships the four regional hosts (inferred, see Sources for the P6 facts), so `connect-src` is `'self'` plus those four `https://` origins and live mode is open wherever `fetch` exists.
 
 ## Endpoint check: `parseEndpoint(raw, {hosts, ports, allowLocal})`
 Returns `{ok:true, base, tracesUrl, host}` or `{ok:false, reason}`. Reasons, in check order: `empty`, `grpc-port` (scheme-less `host:4317`, or port 4317), `no-scheme` (scheme-less input: a host with a dot, or any host with a port other than 4317, optionally with a path; a word with no dot and no port stays `malformed`), `malformed`, `not-https`, `credentials`, `query`, `fragment`, `unknown-host` (exact match, lookalikes fail), `unexpected-port` (the effective port, `443` when none is written, must be in `ports`; `cspOrigin(host, port)` renders a non-443 port as `https://host:port`), `signal-path` (already ends in `/v1/traces`, case-insensitive, repeated slashes collapsed; the field is the base and the game appends the path), `unexpected-path` (any other path). A trailing slash is normalised and never yields `//v1`. `allowLocal` (debug mode only) also accepts `http://localhost:<port>`.
@@ -63,7 +63,7 @@ A declarative play level (#509 P7.3), scored, no par, no hints (Act 9 has no hel
 ## Phase ledger
 | Phase | Content | State |
 |---|---|---|
-| P1 | encoder, sender, validators, practice ingress, this doc, derived CSP test | merged (#197) |
+| P1 | encoder, sender, validators, practice ingress (removed in P7.4b, history), this doc, derived CSP test | merged (#197) |
 | P2 | `lib/telemetry.mjs`, `ctx.telemetry`, completion spans, FOUNDATION §2.6 | merged |
 | P4 | `lib/incident-lab.mjs`: seeded incident, `answersFrom`, `gradeAnswer` | in review (#210) |
 | P3 | Act 9 level 9.3 "Connect the game to Dash0" (PNG), secret field kind, connect form, practice mode | (History, superseded by #509 P7.3.) The hand-written connect level; it is now a play level |

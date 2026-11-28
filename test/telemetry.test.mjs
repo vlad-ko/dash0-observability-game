@@ -378,11 +378,17 @@ test('connect refuses with field session and reason unavailable without hosts or
 test('the session sends through the injected fetch only, and a host outside the allowlist never reaches it', async () => {
   const f = instantFetch();
   const { telemetry } = make({ fetch: f.fetch });
-  assert.equal(telemetry.connect(live(TOKEN, { endpoint: 'https://ingress.practice.dash0.invalid' })).reason, 'unknown-host');
+  assert.equal(telemetry.connect(live(TOKEN, { endpoint: 'https://ingress.other.dash0.invalid' })).reason, 'unknown-host');
   assert.equal(f.calls.length, 0);
   assert.deepEqual(telemetry.connect(live()), { ok: true });
   assert.deepEqual(await telemetry.sendTest(), { kind: 'accepted' });
   assert.equal(f.calls.length, 1);
+});
+
+test('http://localhost is refused by default and accepted only by a session made with allowLocal', () => {
+  const local = live(TOKEN, { endpoint: 'http://localhost:4318' });
+  assert.deepEqual(make().telemetry.connect(local), { ok: false, field: 'endpoint', reason: 'not-https' });
+  assert.deepEqual(make({ allowLocal: true }).telemetry.connect(local), { ok: true });
 });
 
 test('with the shipped INGRESS_HOSTS, live sends the test span to each host and a lookalike never reaches fetch', async () => {
