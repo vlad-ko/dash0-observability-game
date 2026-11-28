@@ -199,7 +199,7 @@ test('grading: a pod name or the namespace typed instead of the deployment is a 
   assert.equal(buildScenario('who-deployment', S).grade('deployment', 'comms-7q6djz54d-hqmb5'), 'inconclusive', 'a pod of no pool deployment is no name');
 });
 
-test('normalise: a wrong name charges one stable key per kind, whatever pod, text order or spelling; semconv keys are unchanged', () => {
+test('normalise: a wrong name charges one stable key per kind, whatever pod, text order or spelling', () => {
   const a = buildScenario('who-deployment', S);
   const [d1, d2] = DEPLOYMENTS.filter((d) => d !== a.answers.deployment);
   const pod1 = `${d1}-7q6djz54d-hqmb5`;
