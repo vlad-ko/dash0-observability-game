@@ -1,0 +1,160 @@
+// The Act 1 boss "Who is talking?" gains an In Dash0 step (#509 P9.1): task 'who-deployment', seeded, last. This pins the step's
+// shape, that the finish text and a signed-out player are unchanged, and the server scenario's decoys, resend rule and grading.
+// The incident and the closing choice are test/who-is-talking.test.mjs; the In Dash0 widget itself is test/dash0-task-step.test.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeDom, q, click } from './helpers/dom.mjs';
+import { createLevelContext } from '../lib/level-context.mjs';
+import { runPlay, STEP_TYPES, validatePlay } from '../lib/play.mjs';
+import { TASKS } from '../lib/dash0-task/tasks.mjs';
+import { buildScenario } from '../lib/dash0-task/scenario.mjs';
+import { SCENARIOS } from '../lib/dash0-task/scenarios/index.mjs';
+import { DEPLOYMENTS, FALLBACK_SERVICE } from '../lib/dash0-task/scenarios/who-deployment.mjs';
+import level from '../levels/who-is-talking.mjs';
+
+const steps = level.play.steps;
+const dash0Step = steps.at(-1);
+const S = { seed: 12345, t0: 1_800_000_000_000, tag: 'abcdefghij', attemptId: '0123456789abcdef' };
+const SEEDS = [0, 1, 2, 7, 12345, 99999, 2 ** 31, 2 ** 32 - 1];
+const attr = (list, key) => list.find((a) => a.key === key)?.value?.stringValue;
+const resources = (batches) => batches.flatMap((b) => b.body.resourceSpans.map((r) => r.resource.attributes));
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function fakeApi({ available, reason = null }) {
+  const api = { skipped: [], available: () => available, reason: () => reason, skip: (ids, cause) => api.skipped.push([ids, cause]), passed() {}, downCause: () => null };
+  return api;
+}
+
+function open(api) {
+  const dom = makeDom();
+  const results = [];
+  const ctx = createLevelContext({
+    level, ovBody: dom.body, ovActions: dom.actions, now: () => 0, shuffle: (a) => a, reduceMotion: true,
+    onFinish: (id, r) => results.push(r), signal: new AbortController().signal, reportError: (e) => { throw e; },
+  });
+  if (api) ctx.dash0Task = api;
+  runPlay(level, ctx, STEP_TYPES);
+  return { ctx, results };
+}
+
+test('the In Dash0 step is last, after the incident and the choice, and the play derives surfaces [game, dash0] and mechanics [incident, choice]', () => {
+  const v = validatePlay(level.play);
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(v.surfaces, ['game', 'dash0']);
+  assert.deepEqual(steps.map((s) => Object.keys(s).find((k) => ['incident', 'choice', 'dash0'].includes(k))), ['incident', 'choice', 'dash0']);
+});
+
+test('the step is the seeded task who-deployment with the one question deployment, a label and a hint', () => {
+  const spec = dash0Step.dash0;
+  assert.equal(spec.task, 'who-deployment');
+  assert.equal(spec.grader, 'seeded');
+  assert.deepEqual(spec.answers, ['deployment']);
+  assert.deepEqual(spec.answers, [...TASKS['who-deployment'].answers], 'the questions are the task registry\'s');
+  assert.deepEqual(spec.fields.map((f) => f.key), spec.answers);
+  assert.ok(spec.fields[0].label.endsWith('?') && spec.fields[0].hint.length > 10);
+  for (const word of [/Open in Dash0/, /unknown_service:node/, /Span Sidebar/, /Resource tab/, /resource attributes/, /time range/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
+  assert.equal(TASKS['who-deployment'].filterHint, undefined, 'the link filters on the attempt, so the step names no attribute to look for');
+  assert.equal(SCENARIOS['who-deployment'].link.filtered, true);
+});
+
+test('the finish text never names the In Dash0 step or the task', () => {
+  assert.doesNotMatch(level.play.finish, /\bin dash0\b/i);
+  assert.ok(!level.play.finish.includes('who-deployment') && !level.play.finish.includes(dash0Step.dash0.id));
+});
+
+/** The reference path through the two game steps: two clues, the right hypothesis, Next, the right fix. */
+function solveGameSteps() {
+  click('[data-view="alert-resource"]');
+  click('[data-view="deploy-history"]');
+  click('[data-hypothesis="name-dropped"]');
+  click('#wit-next');
+  click('[data-pick="env-var"]');
+}
+
+test('without the task the level plays exactly as before: the fix is the last step, Finish ends the level with the same text, and skip names who-deployment', async () => {
+  const api = fakeApi({ available: false, reason: 'signed-out' });
+  const { results } = open(api);
+  assert.deepEqual(api.skipped, [[['who-deployment'], 'signed-out']]);
+  solveGameSteps();
+  assert.equal(q('#wit-find-start') === null, true, 'no Start for the task');
+  assert.equal(q('#wit-next') === null, true, 'the fix has no Next to a third step');
+  assert.equal(q('[data-finish]').disabled, false);
+  click('[data-finish]');
+  await settle();
+  assert.equal(results.length, 1);
+  assert.equal(results[0].text, level.play.finish);
+});
+
+test('with the task available the fix leads on, by Next and not Finish, to the Start of the task', () => {
+  const api = fakeApi({ available: true });
+  const { results } = open(api);
+  solveGameSteps();
+  assert.equal(q('[data-finish]') === null, true, 'the fix is not the last step now');
+  assert.equal(q('#wit-next').disabled, false);
+  click('#wit-next');
+  assert.ok(q('#wit-find-start'), 'the task starts on the player\'s press');
+  assert.deepEqual(api.skipped, []);
+  assert.equal(results.length, 0);
+});
+
+test('who-deployment: the answer is a pool name, the trace is three services, and the player\'s has the fallback name and the answer', () => {
+  for (const seed of SEEDS) {
+    const a = buildScenario('who-deployment', { ...S, seed });
+    const rs = resources(a.batches);
+    assert.equal(rs.length, 3, 'three services');
+    assert.ok(DEPLOYMENTS.includes(a.answers.deployment), `seed ${seed}: from the pool`);
+    const mine = rs.filter((r) => attr(r, 'service.name') === FALLBACK_SERVICE);
+    assert.equal(mine.length, 1, 'one service sends the fallback name');
+    assert.equal(attr(mine[0], 'k8s.deployment.name'), a.answers.deployment);
+    assert.ok(attr(mine[0], 'k8s.pod.name').startsWith(`${a.answers.deployment}-`));
+    assert.ok(attr(mine[0], 'k8s.namespace.name'));
+    assert.equal(attr(mine[0], 'telemetry.sdk.language'), 'nodejs', 'the scenario resource wins over the game default');
+  }
+});
+
+test('I-decoy: every other service names a deployment that is not the answer, and the names differ from each other, for every seed', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 200; seed++) {
+    const a = buildScenario('who-deployment', { ...S, seed });
+    const others = resources(a.batches).filter((r) => attr(r, 'service.name') !== FALLBACK_SERVICE).map((r) => attr(r, 'k8s.deployment.name'));
+    assert.equal(others.length, 2);
+    for (const d of others) { assert.ok(DEPLOYMENTS.includes(d)); assert.notEqual(d, a.answers.deployment, `seed ${seed}`); }
+    assert.notEqual(others[0], others[1], `seed ${seed}: the decoys differ`);
+    seen.add(a.answers.deployment);
+  }
+  assert.ok(seen.size >= 5, 'the seed moves the answer around the pool');
+});
+
+test('I-resend: the answers and the grade of the right answer are unchanged when every batch arrives twice', () => {
+  const a = buildScenario('who-deployment', S);
+  const twice = { ...a, batches: [...a.batches, ...a.batches] };
+  const spanNames = (batches) => batches.flatMap((b) => b.body.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans.map((x) => x.name))));
+  assert.equal(spanNames(twice.batches).length, 2 * spanNames(a.batches).length);
+  // The key is the deployment of the one fallback-named resource, read as a set: a second copy adds no second answer.
+  const names = new Set(resources(twice.batches).filter((r) => attr(r, 'service.name') === FALLBACK_SERVICE).map((r) => attr(r, 'k8s.deployment.name')));
+  assert.deepEqual([...names], [a.answers.deployment]);
+  assert.equal(a.grade('deployment', a.answers.deployment), 'pass');
+  assert.equal(buildScenario('who-deployment', S).grade('deployment', a.answers.deployment), 'pass', 'built again, the same');
+});
+
+test('the grade: trimmed and case-insensitive pass, another pool name fail, empty or unreadable inconclusive', () => {
+  const a = buildScenario('who-deployment', S);
+  const right = a.answers.deployment;
+  assert.equal(a.grade('deployment', `  ${right.toUpperCase()} `), 'pass');
+  const other = DEPLOYMENTS.find((d) => d !== right);
+  assert.equal(a.grade('deployment', other), 'fail');
+  assert.equal(a.grade('deployment', `${right}x`), 'fail');
+  for (const v of ['', '   ', 7, null, undefined]) assert.equal(a.grade('deployment', v), 'inconclusive', String(v));
+  assert.equal(a.grade('operation', right), 'inconclusive', 'another question is not graded');
+  assert.equal(a.normalise('deployment', `  ${right.toUpperCase()} `), right, 'the same wrong key whatever the case');
+});
+
+test('the trace is small, deterministic and shares one trace id; the link keeps the attempt filter', () => {
+  const a = buildScenario('who-deployment', S);
+  const spans = a.batches.flatMap((b) => b.body.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans)));
+  assert.ok(spans.length >= 3 && spans.length <= 6);
+  assert.equal(new Set(spans.map((s) => s.traceId)).size, 1);
+  assert.deepEqual(buildScenario('who-deployment', S).batches, a.batches);
+  assert.equal(a.linkParams.attemptId, S.attemptId);
+  assert.deepEqual(a.probeSignals, ['traces']);
+});

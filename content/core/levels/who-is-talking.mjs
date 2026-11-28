@@ -1,4 +1,4 @@
-// Text of levels/who-is-talking.mjs (docs/CONTENT.md).
+// Text of levels/who-is-talking.mjs (docs/CONTENT.md). Its last step is an In Dash0 step, whose buttons and status lines come from content/core/ui/dash0-task.mjs; the finish text says the same whether or not it ran, so it never mentions it.
 export default {
   "id": "who-is-talking",
   "name": "Who is talking?",
@@ -103,6 +103,15 @@ export default {
               "label": "Add <code>k8s.deployment.name=notifications</code> to the resource",
               "why": "It was already there, added by the Collector, and the service name was still <code>unknown_service:node</code>. <code>k8s.deployment.name</code> says which deployment the pod belongs to; <code>service.name</code> says which service is talking."
             }
+          ]
+        }
+      },
+      {
+        "intro": "Now find an owner on real data. When you start the task, the game sends one small trace to its own Dash0 organisation, made of spans from three services. One of them has your alert's problem: its service name is the fallback, <code>unknown_service:node</code>. Press Open in Dash0 to open the spans of your try.<ol><li>Your trace can take a little while to arrive, so check the time range if the list is empty.</li><li>Select the span whose service name is <code>unknown_service:node</code>. The Span Sidebar opens.</li><li>Open its Resource tab. It shows the attributes that describe what produced the span. The deployment that owns the pod is among the span's resource attributes.</li></ol>The other two services have deployments of their own, so make sure you read the right span.",
+        "dash0": {
+          "id": "wit-find",
+          "fields": [
+            { "key": "deployment", "label": "Which deployment owns the pod that sent the span?", "hint": "Give the name of the deployment, not the service name and not the pod name. Case does not matter." }
           ]
         }
       }

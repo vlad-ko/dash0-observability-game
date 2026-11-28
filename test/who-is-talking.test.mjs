@@ -74,7 +74,7 @@ test('who-is-talking: a scored Act 1 boss lighting Notifications, no cards, mech
     { id: ID, no: null, mechanics: ['incident'], cards: [], lights: ['notifications'], scored: true, parMs: null, kind: 'boss', actId: 'act-1' },
   );
   assert.equal(LIVE.acts.find((a) => a.id === 'act-1').bossId, ID);
-  assert.equal(BOSS.play.steps.map((s) => Object.keys(s).find((k) => ['incident', 'choice'].includes(k))).join(), 'incident,choice');
+  assert.equal(BOSS.play.steps.map((s) => Object.keys(s).find((k) => ['incident', 'choice', 'dash0'].includes(k))).join(), 'incident,choice,dash0', 'the In Dash0 step (test/who-is-talking-dash0.test.mjs) is appended last');
   assert.equal(S.hypotheses.length, 4);
 });
 

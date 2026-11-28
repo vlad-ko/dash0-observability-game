@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { answersFrom, buildIncident } from '../lib/incident-lab.mjs';
 import { encodeResourceSpans, RESOURCE_ATTRIBUTES, SERVICE_NAME, SERVICE_VERSION } from '../lib/otlp/encode.mjs';
 import * as scenario from '../lib/dash0-task/scenario.mjs';
-import { SCENARIOS, scenarioProblems } from '../lib/dash0-task/scenarios/index.mjs';
+import { batchResourceProblems, SCENARIOS, scenarioProblems } from '../lib/dash0-task/scenarios/index.mjs';
 import { stampFor } from '../lib/dash0-task/stamp.mjs';
 import metricsOnly, { METRICS_ID } from './fixtures/scenario-metrics.mjs';
 import twoSignals, { TWO_SIGNALS_ID } from './fixtures/scenario-two-signals.mjs';
@@ -144,4 +144,33 @@ test('every registered module and fixture declares what the server reads, and a 
   assert.deepEqual(scenarioProblems({ ...SCENARIOS['connect-test-span'], readsBack: [] }), ['a readback scenario needs readsBack']);
   assert.deepEqual(scenarioProblems({ ...SCENARIOS['its-us-find'], link: { target: 'traces' } }), ['link needs a target and filtered']);
   assert.ok(scenarioProblems({}).length > 0);
+});
+
+const withResource = (resource) => ({
+  ...twoSignals,
+  build: ({ t0 }) => ({ batches: [{ signal: 'traces', resource, drafts: [{ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16), name: 'x', startMs: t0, endMs: t0 + 1 }] }], answers: { code: 'x' } }),
+});
+const resourceOf = (m) => scenario.buildScenarioFrom(m, { ...S, taskId: TWO_SIGNALS_ID }).batches[0].body.resourceSpans[0].resource.attributes;
+const valueOf = (list, key) => list.find((a) => a.key === key)?.value?.stringValue;
+
+test('a batch may carry its own resource: it goes over the game defaults, the defaults it does not name stay, and the stamp stays on the records', () => {
+  const none = resourceOf(withResource(undefined));
+  assert.deepEqual(none.map((a) => a.key), Object.keys(RESOURCE_ATTRIBUTES), 'no resource: exactly the defaults');
+  const own = resourceOf(withResource({ 'service.name': 'unknown_service:node', 'k8s.deployment.name': 'receipts' }));
+  assert.equal(valueOf(own, 'service.name'), 'unknown_service:node');
+  assert.equal(valueOf(own, 'k8s.deployment.name'), 'receipts');
+  assert.equal(valueOf(own, 'telemetry.sdk.name'), RESOURCE_ATTRIBUTES['telemetry.sdk.name'], 'a default it does not name stays');
+  assert.equal(own.filter((a) => a.key === 'service.name').length, 1, 'overridden, not doubled');
+  const built = scenario.buildScenarioFrom(withResource({ 'k8s.pod.name': 'p' }), { ...S, taskId: TWO_SIGNALS_ID });
+  for (const attrs of stamps(built.batches[0].body)) assert.equal(valueOf(attrs, 'game.attempt.id'), S.attemptId);
+});
+
+test('a batch resource that could name a player or break the envelope is refused, never sent', () => {
+  for (const bad of [{ 'game.player.tag': 'zzzzzzzzzz' }, { 'game.attempt.id': 'x' }, [], null, 'text', { 'k8s.x': {} }, { 'k8s.x': undefined }, { 'service.name': '' }]) {
+    assert.throws(() => resourceOf(withResource(bad)), TypeError, JSON.stringify(bad));
+  }
+  assert.deepEqual(batchResourceProblems(undefined), []);
+  assert.deepEqual(batchResourceProblems({ 'k8s.pod.name': 'p', 'k8s.replicas': 3, 'k8s.ok': true }), []);
+  assert.equal(batchResourceProblems({ 'game.task.id': 'x' }).length, 1);
+  assert.equal(batchResourceProblems([]).length, 1);
 });
