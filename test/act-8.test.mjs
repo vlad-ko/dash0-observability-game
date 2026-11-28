@@ -91,7 +91,7 @@ test('8.2 fields: scored with no par time, in act-8, lights storefront, awards n
     { no: '8.2', name: 'Semantic convention versions', sub: 'Names change', icon: '\u{1F4D6}', rewardTitle: 'Convention keeper', kind: 'level', actId: 'act-8', parMs: null },
   );
   assert.deepEqual([...level.mechanics], ['spot'], 'derived from the steps: choice is not a mechanic');
-  assert.deepEqual(level.play.steps.map((s) => ['spot', 'choice'].find((k) => s[k])), ['spot', 'choice']);
+  assert.deepEqual(level.play.steps.filter((s) => !s.dash0).map((s) => ['spot', 'choice'].find((k) => s[k])), ['spot', 'choice'], 'the In Dash0 step (test/semconv-old-name-dash0.test.mjs) is appended last and is not a game step');
   assert.equal(level.play.prefix, 'scv');
   assert.deepEqual([...level.cards], []);
   assert.deepEqual([...level.lights], ['storefront']);

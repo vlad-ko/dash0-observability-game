@@ -1,4 +1,4 @@
-// Text of levels/semantic-convention-versions.mjs (docs/CONTENT.md).
+// Text of levels/semantic-convention-versions.mjs (docs/CONTENT.md). Its last step is an In Dash0 step, whose buttons and status lines come from content/core/ui/dash0-task.mjs; the finish text says the same whether or not it ran, so it never mentions it.
 // When editing the attribute lines, keep their placement rule: no first-segment namespace reads the answer; see the header of levels/semantic-convention-versions.mjs, pinned in test/spot-tells.test.mjs.
 export default {
   "id": "semantic-convention-versions",
@@ -118,6 +118,15 @@ export default {
               "label": "Keep <code>http/dup</code> on for good, as no query or dashboard would then need to change",
               "why": "Every span then carries two copies of each attribute that changed, and the old names are the ones being replaced. <code>http/dup</code> is for the move, not the end state: the opt-in is meant for migrating."
             }
+          ]
+        }
+      },
+      {
+        "intro": "Now look for the old names on real data. When you start the task, the game sends spans from five back-end services to its own Dash0 organisation. Each service sends HTTP server spans, and the services do not all send the same attribute names for the request method: the old <code>http.method</code>, the stable <code>http.request.method</code>, or both. Press Open in Dash0 to open the spans of your try in the [[Trace Explorer]].<ol><li>Your spans can take a little while to arrive, so check the time range if the list is empty.</li><li>Filter the spans by the <code>http.method</code> attribute and group them by service.</li><li>Check which services also send <code>http.request.method</code>. Select a span to see its attributes.</li></ol>You want the service that sends the old name and not the stable one.",
+        "dash0": {
+          "id": "scv-find",
+          "fields": [
+            { "key": "service", "label": "Which service sends the request method only under the old name?", "hint": "Give the service name. Case does not matter." }
           ]
         }
       }
