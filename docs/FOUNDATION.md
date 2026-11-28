@@ -744,12 +744,13 @@ Authoring rules: `docs/CONTENT.md` section 5.1.
 
 A task asks the player to find something in the game's own Dash0 organisation. `api/dash0-task.mjs` makes the attempt, sends its
 telemetry and grades the answer; the browser holds no spans and no key. The In Dash0 step (§2.6, #515) is its only caller, and two levels use it: `its-us` (step `its-find`, task `its-us-find`, #509 P7.2) and `connect-to-dash0` (step `connect-send`, task `connect-test-span`, the readback sender of P7.1, #509 P7.3); §2.6 holds the browser side of this wire contract.
-Code: `lib/dash0-task/` (`config.mjs`, `tag.mjs`, `stamp.mjs`, `names.mjs`, `links.mjs`, `api.mjs` are shared; `scenario.mjs` and `grade.mjs`
-are SERVER ONLY, so `test/dash0-task-server-only.test.mjs` forbids any import of them from `levels/`, `lib/widgets/`, `lib/play.mjs` or
+Code: `lib/dash0-task/` (`config.mjs`, `tag.mjs`, `stamp.mjs`, `names.mjs`, `links.mjs`, `api.mjs`, `tasks.mjs` are shared; `scenario.mjs`, `grade.mjs`
+and `scenarios/` are SERVER ONLY, so `test/dash0-task-server-only.test.mjs` forbids any import of them from `levels/`, `lib/widgets/`, `lib/play.mjs` or
 anything reachable from `main.mjs`), over `lib/otlp/encode.mjs` and `send.mjs` (P4) and `lib/dash0/ingress.mjs`. Tests: `tools/fake-dash0.mjs`
 (an in-memory Dash0 that throws a `TypeError` for any host it was not built with) and `tools/fake-redis.mjs`; `DASH0_TASK_STUB=1` with `AUTH_STUB=1`
 wires both into the dev server.
 
+- Scenario registry (#509 P9.0): every task is one module in `lib/dash0-task/scenarios/`, listed in `index.mjs` (`SCENARIOS`, task id -> module); a new task is one file and one line. A module declares `grader` (`seeded` or `readback`), `questions` (seeded), `link: {target, filtered}` (the Dash0 view and whether the link carries the `game.attempt.id` filter), `build({seed, t0})` -> `{batches: [{signal, drafts}], answers}` (drafts, never stamped or encoded), and for a seeded task `grade(question, value, built)` and `normalise(question, value)` (the canonical charge key); a readback names `readsBack`, the signals the player sends. `scenario.mjs` does ALL stamping and encoding for every signal (`buildScenarioFrom(module, args)` is the test seam, `buildScenario(id, args)` the registry call), derives `TASKS` from `SCENARIOS`, and returns `probeSignals` (the sorted signals the check must find data in). Invariants: the same seed, t0, tag and attempt give deep-equal batches; every span, log record and data point carries the three `game.*` stamps, set only in `scenario.mjs`; a resent batch changes no answer; every sent signal must be visible before anything is graded (`grade.mjs` probes each signal in `probeSignals`, one `countAttempt(id, {dataSignal})` call each, and needs `.every` count above 0); an attempt sends at most `MAX_RECORDS_PER_ATTEMPT` (200) records; a decoy differs from the answer. The Redis per-attempt protocol is unchanged. Today two modules exist, `its-us-find` (seeded, traces) and `connect-test-span` (readback, traces).
 - Env (all separate from the owner's monitoring variables of §2.10): `DASH0_GAME_INGEST_URL`, `_INGEST_TOKEN`, `_DATASET` (the dataset identifier, the value of the `Dash0-Dataset` header; required: every deep
   link names it), `_API_URL`, `_API_TOKEN`, `_APP_URL` and `_PLAYER_SECRET` (32 bytes or more). All seven absent is off; any one set means all must
   validate, else `invalid`, and the one log line names the variable and the reason, never a value. The API hosts are the ingress hosts with `api.`
@@ -784,7 +785,7 @@ wires both into the dev server.
 - Telemetry (§2.10): the function ends with the same three lines, so each request has a SERVER span and the ingest call a CLIENT span. Of the `game.*` attributes only `game.api.outcome` (from the log line's `outcome`) reaches them; `game.attempt.id`, `game.player.tag` and `game.task.id` are not on the allowlist and never do.
 - Not built here (P8): the real Dash0 API adapter (`createDash0Api` throws `not implemented: P8`, so real mode answers `upstream`), the measured `SETTLE_S`,
   the 60-per-minute outbound budget, the asset cleanup. OTLP/HTTP JSON on `/v1/logs` and `/v1/metrics` is unconfirmed until P8: Dash0 does not document it for those signals (see the check in §2.10 for traces). Switching the tasks on needs the seven variables and the owner decisions D1 to D3 of #509.
-- `lib/` is deployed as static files, so `scenario.mjs` and `grade.mjs` are fetchable by URL: the answer key is safe because the seed that makes it is not in them, not because the code is hidden.
+- `lib/` is deployed as static files, so `scenario.mjs`, `grade.mjs` and `scenarios/*.mjs` are fetchable by URL: the answer key is safe because the seed that makes it is not in them, not because the code is hidden.
 
 ## 3. Invariants
 

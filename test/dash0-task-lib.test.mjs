@@ -7,6 +7,7 @@ import { gradeCheck } from '../lib/dash0-task/grade.mjs';
 import { deepLink } from '../lib/dash0-task/links.mjs';
 import { assetName, originPrefix } from '../lib/dash0-task/names.mjs';
 import { buildScenario } from '../lib/dash0-task/scenario.mjs';
+import ITS_US from '../lib/dash0-task/scenarios/its-us-find.mjs';
 import { playerTag } from '../lib/dash0-task/tag.mjs';
 import { answersFrom } from '../lib/incident-lab.mjs';
 import { createFakeDash0 } from '../tools/fake-dash0.mjs';
@@ -119,27 +120,19 @@ test('links: the deep link is the documented form, with JSON filter, absolute IS
 
 const SCENARIO = { seed: 12345, t0: 1_800_000_000_000, tag: 'abcdefghij', attemptId: '0123456789abcdef' };
 
-test('scenario: its-us-find is deterministic, stamped on every span, and its answers come from the same spans', () => {
+test('scenario: its-us-find drafts are what the answers are read from, and lie inside the link window', () => {
   const a = buildScenario('its-us-find', SCENARIO);
-  assert.deepEqual(buildScenario('its-us-find', SCENARIO), a);
+  const { drafts } = ITS_US.build(SCENARIO).batches[0];
+  assert.deepEqual(a.answers, answersFrom(drafts));
   assert.notDeepEqual(buildScenario('its-us-find', { ...SCENARIO, seed: 54321 }).answers, a.answers);
-  assert.deepEqual(a.answers, answersFrom(a.spans));
   assert.equal(a.batches.length, 1);
   assert.equal(a.batches[0].signal, 'traces');
-  const spans = a.batches[0].body.resourceSpans[0].scopeSpans[0].spans;
-  assert.equal(spans.length, a.spans.length);
-  for (const span of spans) {
-    const attrs = Object.fromEntries(span.attributes.map((x) => [x.key, x.value.stringValue]));
-    assert.equal(attrs['game.attempt.id'], SCENARIO.attemptId);
-    assert.equal(attrs['game.player.tag'], SCENARIO.tag);
-    assert.equal(attrs['game.task.id'], 'its-us-find');
-  }
+  assert.equal(a.batches[0].body.resourceSpans[0].scopeSpans[0].spans.length, drafts.length);
   assert.equal('attemptId' in a.linkParams, false, 'the boss link has no attempt filter');
   assert.equal(buildScenario('connect-test-span', SCENARIO).linkParams.attemptId, SCENARIO.attemptId);
-  assert.equal(a.linkParams.target, 'traces');
   assert.ok(a.linkParams.fromMs < SCENARIO.t0 && a.linkParams.toMs > SCENARIO.t0);
-  assert.equal(a.spans[0].startMs, SCENARIO.t0, 'the root span starts at t0');
-  for (const span of a.spans) {
+  assert.equal(drafts[0].startMs, SCENARIO.t0, 'the root span starts at t0');
+  for (const span of drafts) {
     assert.ok(span.startMs >= a.linkParams.fromMs && span.endMs <= a.linkParams.toMs, `${span.name} lies inside the link window`);
   }
 });
@@ -195,11 +188,63 @@ test('grade: the decision table, with the probe asked only when it must be', asy
   assert.equal((await run({ answer: { question: 'nope', value: 'x' } })).out.reason, 'answer');
   assert.equal((await run({ answer: { question: 'retryCount', value: 'many' } })).out.reason, 'answer');
   assert.equal((await run({ answer: undefined })).out.reason, 'answer');
-  assert.equal((await run({ scenario: { spans: [] } })).out.reason, 'answer', 'an unreadable key is never a fail');
-  const readback = await gradeCheck({ grader: 'readback', scenario: null, answer: undefined, sentAt, now: sentAt, cooldown: async () => true, probe: async () => ({ count: 1 }) });
+  assert.equal((await run({ scenario: { grade: () => 'inconclusive', normalise: String, probeSignals: ['traces'] } })).out.reason, 'answer', 'an unreadable key is never a fail');
+  const readbackScenario = buildScenario('connect-test-span', SCENARIO);
+  const readback = await gradeCheck({ grader: 'readback', scenario: readbackScenario, answer: undefined, sentAt, now: sentAt, cooldown: async () => true, probe: async () => ({ count: 1 }) });
   assert.deepEqual(readback, { outcome: 'pass' });
-  assert.equal((await gradeCheck({ grader: 'readback', sentAt, now: sentAt, cooldown: async () => true, probe: async () => ({ count: 0 }) })).reason, 'not-visible');
-  assert.equal((await gradeCheck({ grader: 'mystery', sentAt, now: sentAt, cooldown: async () => true, probe: async () => ({ count: 1 }) })).reason, 'answer');
+  assert.equal((await gradeCheck({ grader: 'readback', scenario: readbackScenario, sentAt, now: sentAt, cooldown: async () => true, probe: async () => ({ count: 0 }) })).reason, 'not-visible');
+  assert.equal((await gradeCheck({ grader: 'mystery', scenario: readbackScenario, sentAt, now: sentAt, cooldown: async () => true, probe: async () => ({ count: 1 }) })).reason, 'answer');
+});
+
+test('grade: the verdict and the charge key come from the scenario, not from the incident lab', async () => {
+  const scenario = { grade: (q, v) => (v === 'R' ? 'pass' : 'fail'), normalise: (q, v) => `N(${v})`, probeSignals: ['traces'] };
+  const run = (value) => gradeCheck({
+    grader: 'seeded', scenario, answer: { question: 'q', value }, sentAt: 0, now: 30_000,
+    cooldown: async () => true, probe: async () => ({ count: 1 }),
+  });
+  assert.deepEqual(await run('R'), { outcome: 'pass' });
+  assert.deepEqual(await run('X'), { outcome: 'fail', wrong: 'q:N(X)' });
+});
+
+test('grade: every signal the scenario sends must be visible before anything is graded', async () => {
+  const scenario = { grade: () => 'pass', normalise: String, probeSignals: ['logs', 'traces'] };
+  const run = async (counts) => {
+    const asked = [];
+    let confirmed = 0;
+    const out = await gradeCheck({
+      grader: 'seeded', scenario, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000,
+      cooldown: async () => true,
+      probe: async (signal) => { asked.push(signal); return { count: counts[signal] }; },
+      confirm: async () => { confirmed++; },
+    });
+    return { out, asked: asked.sort(), confirmed };
+  };
+  const partial = await run({ traces: 3, logs: 0 });
+  assert.equal(partial.out.reason, 'not-visible');
+  assert.equal(partial.confirmed, 0);
+  assert.deepEqual(partial.asked, ['logs', 'traces']);
+  const both = await run({ traces: 3, logs: 2 });
+  assert.deepEqual(both.out, { outcome: 'pass' });
+  assert.equal(both.confirmed, 1);
+  const silent = await gradeCheck({ grader: 'seeded', scenario, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000, cooldown: async () => true, probe: async (signal) => (signal === 'logs' ? { error: true } : { count: 3 }) });
+  assert.equal(silent.reason, 'upstream', 'one signal that cannot be read is upstream, never visible');
+  const firstFails = await gradeCheck({ grader: 'seeded', scenario, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000, cooldown: async () => true, probe: async (signal) => (signal === 'traces' ? { error: true } : { count: 3 }) });
+  assert.equal(firstFails.reason, 'upstream', 'an error on any signal wins over data on another');
+  const none = await gradeCheck({ grader: 'seeded', scenario: { ...scenario, probeSignals: [] }, answer: { question: 'q', value: 'x' }, sentAt: 0, now: 30_000, cooldown: async () => true, probe: async () => ({ count: 3 }) });
+  assert.equal(none.reason, 'upstream', 'a scenario that names no signal to look in is never confirmed');
+});
+
+test('fake dash0: countAttempt counts one signal when asked for it, all when not', async () => {
+  const fake = createFakeDash0({ now: () => 1000, hosts: [INGEST_HOST, API_HOST] });
+  const stamp = [{ key: 'game.attempt.id', value: { stringValue: 'att' } }];
+  const send = (path, body) => fake.fetch(`https://${INGEST_HOST}${path}`, { method: 'POST', headers: {}, body: JSON.stringify(body) });
+  await send('/v1/traces', { resourceSpans: [{ scopeSpans: [{ spans: [{ attributes: stamp }, { attributes: stamp }] }] }] });
+  await send('/v1/logs', { resourceLogs: [{ scopeLogs: [{ logRecords: [{ attributes: stamp }] }] }] });
+  assert.equal((await fake.countAttempt('att', { dataSignal: 'traces' })).count, 2);
+  assert.equal((await fake.countAttempt('att', { dataSignal: 'logs' })).count, 1);
+  assert.equal((await fake.countAttempt('att', { dataSignal: 'metrics' })).count, 0);
+  assert.equal((await fake.countAttempt('att', {})).count, 3);
+  assert.equal(fake.calls.at(-2).dataSignal, 'metrics');
 });
 
 test('fake dash0: it accepts ingest on the three signal paths and counts records only after the lag', async () => {

@@ -450,6 +450,7 @@ test('settling: a wrong answer one millisecond early is inconclusive and makes n
   assert.equal(t.dash0.calls.length, 1);
   assert.equal(t.dash0.calls[0].attemptId, body.attemptId);
   assert.equal(typeof t.dash0.calls[0].from, 'number');
+  assert.equal(t.dash0.calls[0].dataSignal, 'traces', 'the probe looks in the signal the task sent');
   assert.ok(t.dash0.calls[0].to > t.dash0.calls[0].from);
 });
 
@@ -555,6 +556,7 @@ test('readback: the connect task passes once the attempt\'s span is visible, and
   t.clock.t += 100_000; // however long the player takes, absence stays inconclusive
   const before = await t.check('connect-test-span', body.attemptId);
   assert.deepEqual(before.body, { v: 1, outcome: 'inconclusive', charge: false, reason: 'not-visible', retryAfterS: 10 });
+  assert.equal(t.dash0.calls.at(-1).dataSignal, 'traces', 'a readback probe looks in the signal the player sends');
   // The player's connected game sends a span stamped with the attempt id (what P7's browser does).
   const span = { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16), name: 'connect.test', kind: 1, startTimeUnixNano: '1', endTimeUnixNano: '2' };
   const stampedSpan = { ...span, attributes: [{ key: 'game.attempt.id', value: { stringValue: body.attemptId } }] };
