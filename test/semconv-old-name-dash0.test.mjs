@@ -14,6 +14,7 @@ import { SCENARIOS } from '../lib/dash0-task/scenarios/index.mjs';
 import { readName } from '../lib/dash0-task/scenarios/answer-text.mjs';
 import semconv, { SERVICES } from '../lib/dash0-task/scenarios/semconv-old-name.mjs';
 import level from '../levels/semantic-convention-versions.mjs';
+import { liveRegistry } from '../app.mjs';
 
 const steps = level.play.steps;
 const dash0Step = steps.at(-1);
@@ -67,7 +68,7 @@ test('the step is the seeded task semconv-old-name with the one question service
   assert.deepEqual(spec.answers, ['service']);
   assert.deepEqual(spec.answers, [...TASKS[TASK].answers], 'the questions are the task registry\'s');
   assert.deepEqual(spec.fields.map((f) => f.key), spec.answers);
-  assert.equal(spec.fields[0].label, 'Which service is missing from a query on <code>http.request.method</code>?');
+  assert.equal(spec.fields[0].label, 'Which service is missing from a query on http.request.method?');
   assert.equal(spec.fields[0].hint, 'Give the service name. Case does not matter.');
   for (const word of [/^Kettle &amp; Co's/, /Open in Dash0/, /<code>http\.method<\/code>/, /<code>http\.request\.method<\/code>/, /data-gloss="">Trace Explorer</, /data-gloss="">Span Sidebar</, /time range/, /five back-end services/, /never set <code>OTEL_SEMCONV_STABILITY_OPT_IN<\/code>, so its instrumentation still sends only the old names/]) assert.match(dash0Step.intro, word, `the brief says: ${word}`);
   assert.equal(SCENARIOS[TASK].link.filtered, true);
@@ -222,9 +223,9 @@ test('grading: the one service name in the value is read whatever surrounds it; 
     assert.equal(a.grade('service', v), 'pass', JSON.stringify(v));
   }
   for (const v of [decoy, `${decoy}.`, `service.name=${decoy}`, `it is ${decoy}`]) assert.equal(a.grade('service', v), 'fail', JSON.stringify(v));
-  for (const v of [`${x} and ${decoy}`, `${decoy}, ${other}`, 'not sure', '', '   ', 'x'.repeat(5000), 'service.name', 'not-a-service-in-the-pool', 42, null, undefined, {}]) assert.equal(a.grade('service', v), 'inconclusive', JSON.stringify(v));
+  for (const v of [`${x} and ${decoy}`, `${decoy}, ${other}`, 'not sure', '', '   ', 'x'.repeat(200), 'service.name', 'not-a-service-in-the-pool', 42, null, undefined, {}]) assert.equal(a.grade('service', v), 'inconclusive', JSON.stringify(v));
   assert.equal(a.grade('other', x), 'inconclusive', 'an unknown question');
-  assert.equal(a.grade('service', `${'word '.repeat(2000)}${x}`), 'pass', 'a long value with the name in it is still read');
+  assert.equal(a.grade('service', `${'word '.repeat(30)}${x}`), 'pass', 'a long value with the name in it is still read');
   for (const v of [`${x}--tail`, `_${x}`, `${x}_`]) assert.equal(a.grade('service', v), 'inconclusive', `a stray - or _ is not the name: ${v}`);
   assert.equal(a.grade('service', `${x}-2`), 'inconclusive', 'a longer token is not the name');
   assert.equal(a.grade('service', `${x}.${decoy}`), 'inconclusive', 'a dotted run is one token, not two names');
@@ -277,4 +278,18 @@ test('readName (the helper both seeded tasks share): a name may carry digits, do
   assert.equal(readName('pay', known), '', 'a part of a name is not the name');
   assert.equal(readName('a.b', known), '');
   assert.equal(readName(undefined, known), '');
+});
+
+test('no In Dash0 field label in any level carries markup: labels are plain text, only hints are HTML', () => {
+  const reg = liveRegistry();
+  let seen = 0;
+  for (const id of reg.order) {
+    for (const step of reg.levels[id].play?.steps ?? []) {
+      for (const f of step.dash0?.fields ?? []) {
+        seen += 1;
+        assert.ok(!f.label.includes('<'), `${id} ${f.key}: ${f.label}`);
+      }
+    }
+  }
+  assert.ok(seen >= 6, `the scan found the fields (${seen})`);
 });

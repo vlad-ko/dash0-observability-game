@@ -126,7 +126,7 @@ export default {
         "dash0": {
           "id": "scv-find",
           "fields": [
-            { "key": "service", "label": "Which service is missing from a query on <code>http.request.method</code>?", "hint": "Give the service name. Case does not matter." }
+            { "key": "service", "label": "Which service is missing from a query on http.request.method?", "hint": "Give the service name. Case does not matter." }
           ]
         }
       }

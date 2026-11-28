@@ -175,9 +175,26 @@ test('grading: the one deployment name in the value is read whatever surrounds i
     const decoy = DEPLOYMENTS.find((d) => d !== x);
     for (const v of [x, `${x}.`, `${x},`, `"${x}"`, `'${x}'`, `\`${x}\``, `\u201c${x}\u201d`, `k8s.deployment.name=${x}`, `${x}\u200b`, `${x.slice(0, 3)}\u200b${x.slice(3)}`, `it is ${x}`, `  ${x.toUpperCase()}\n`]) assert.equal(a.grade('deployment', v), 'pass', `${seed} ${JSON.stringify(v)}`);
     for (const v of [decoy, `${decoy}.`, `it is ${decoy}`, 'edge-api', 'ledger', 'notifications']) assert.equal(a.grade('deployment', v), 'fail', `${seed} ${JSON.stringify(v)}`);
-    for (const v of [`${x} and ${decoy}`, `${x}--tail`, `_${x}`, 'not sure', '', '  ', FALLBACK_SERVICE, `${x}-5d8f7c9b6-x2k4p`, 9, null]) assert.equal(a.grade('deployment', v), 'inconclusive', `${seed} ${JSON.stringify(v)}`);
+    for (const v of [`${x} and ${decoy}`, `${x}--tail`, `_${x}`, 'not sure', '', '  ', FALLBACK_SERVICE, `${x}-5d8f7c9b6-x2k4`, `${x}-5d8f7c9b6`, 9, null]) assert.equal(a.grade('deployment', v), 'inconclusive', `${seed} ${JSON.stringify(v)}`);
     assert.equal(a.grade('other', x), 'inconclusive');
     assert.equal(a.normalise('deployment', `"${decoy.toUpperCase()}".`), decoy);
     assert.equal(a.normalise('deployment', `${x} ${decoy}`), '');
   }
+});
+
+test('grading: a pod name or the namespace typed instead of the deployment is a fail, for every seed; a deployment beside it decides (answer-text.mjs)', () => {
+  const pod = (d) => `${d}-7q6djz54d-hqmb5`;
+  for (const seed of SEEDS) {
+    const a = buildScenario('who-deployment', { ...S, seed });
+    const x = a.answers.deployment;
+    const decoy = DEPLOYMENTS.find((d) => d !== x);
+    const real = resources(a.batches).map((r) => attr(r, 'k8s.pod.name')).find((p) => p.startsWith(`${x}-`));
+    for (const v of [pod(x), pod(decoy), real, `k8s.pod.name=${pod(decoy)}`, `"${pod(decoy)}".`, 'comms', 'k8s.namespace.name=comms', 'Comms.', `${pod(decoy)} comms`]) assert.equal(a.grade('deployment', v), 'fail', `${seed} ${JSON.stringify(v)}`);
+    // The whole pod name with its deployment: the deployment is the answer (the pod is context); a wrong deployment beside a pod still fails.
+    for (const v of [`${real} ${x}`, `${x} (${real})`, `k8s.pod.name=${real}, deployment ${x}`, `comms ${x}`]) assert.equal(a.grade('deployment', v), 'pass', `${seed} ${JSON.stringify(v)}`);
+    assert.equal(a.grade('deployment', `${real} ${decoy}`), 'fail');
+    assert.equal(a.grade('deployment', `${x} ${decoy} ${pod(decoy)}`), 'inconclusive');
+    assert.equal(a.normalise('deployment', 'COMMS'), 'comms');
+  }
+  assert.equal(buildScenario('who-deployment', S).grade('deployment', 'comms-7q6djz54d-hqmb5'), 'inconclusive', 'a pod of no pool deployment is no name');
 });
