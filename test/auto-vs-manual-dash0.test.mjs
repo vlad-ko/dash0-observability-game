@@ -205,7 +205,7 @@ test('grading: a swapped-in decoy, the other scopes\' versions and another seed\
 test('grading: empty, one version, three versions, a repeat or an unreadable value is inconclusive, never a fail', () => {
   const a = buildScenario('avm-scope', S);
   const [x, y] = a.answers.versions.split(',');
-  for (const v of ['', '   ', x, `${x},${x}`, `${x},${y},0.12.0`, `${x},${x},${y}`, `${x} and`, 'none', 'not sure', `undici ${x}`, `${x} foo`, `file.${x} ${y}`, 7, null, undefined]) assert.equal(a.grade('versions', v), 'inconclusive', String(v));
+  for (const v of ['', '   ', x, `${x},${x}`, `${x},${y},0.12.0`, `${x},${x},${y}`, `${x} and`, 'none', 'not sure', `undici ${x}`, `${x} foo`, `file.${x} ${y}`, `${x.split('.').slice(0, 2).join('.')} ${y.split('.').slice(0, 2).join('.')}`, `${x}.1 ${y}`, 7, null, undefined]) assert.equal(a.grade('versions', v), 'inconclusive', String(v));
   assert.equal(a.grade('scope', `${x},${y}`), 'inconclusive', 'an unknown question');
 });
 
