@@ -1,4 +1,4 @@
-// Text of levels/semantic-convention-versions.mjs (docs/CONTENT.md).
+// Text of levels/semantic-convention-versions.mjs (docs/CONTENT.md). Its last step is an In Dash0 step, whose buttons and status lines come from content/core/ui/dash0-task.mjs; the finish text says the same whether or not it ran, so it never mentions it.
 // When editing the attribute lines, keep their placement rule: no first-segment namespace reads the answer; see the header of levels/semantic-convention-versions.mjs, pinned in test/spot-tells.test.mjs.
 export default {
   "id": "semantic-convention-versions",
@@ -118,6 +118,15 @@ export default {
               "label": "Keep <code>http/dup</code> on for good, as no query or dashboard would then need to change",
               "why": "Every span then carries two copies of each attribute that changed, and the old names are the ones being replaced. <code>http/dup</code> is for the move, not the end state: the opt-in is meant for migrating."
             }
+          ]
+        }
+      },
+      {
+        "intro": "Kettle &amp; Co's dashboards and alerts now filter on <code>http.request.method</code>. The company runs five back-end services, and one of them has vanished from those queries: it never set <code>OTEL_SEMCONV_STABILITY_OPT_IN</code>, so its instrumentation still sends only the old names, <code>http.method</code> among them. When you start the task, the game sends their HTTP spans to its own Dash0 organisation. Press Open in Dash0 to open the spans of your try in the [[Trace Explorer]].<ol><li>Your spans can take a little while to arrive, so check the time range if the list is empty.</li><li>Select a span to see its attributes in the [[Span Sidebar]].</li></ol>",
+        "dash0": {
+          "id": "scv-find",
+          "fields": [
+            { "key": "service", "label": "Which service is missing from a query on http.request.method?", "hint": "Give the service name. Case does not matter." }
           ]
         }
       }
